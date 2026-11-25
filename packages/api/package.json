@@ -21,7 +21,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@conduit/core": "workspace:*"
+    "@conduit/core": "workspace:*",
+    "zod": "^4.0.0",
+    "@conduit/shared": "workspace:*"
   },
   "devDependencies": {
     "vitest": "~3.2.7"

@@ -1,4 +1,4 @@
-/**
- * Drizzle schema root. The first tables are defined in M1-LB-T2; Phase 0 only reserves the path.
- */
-export {};
+export * from './core.js';
+export * from './work.js';
+export * from './providers.js';
+export * from './operations.js';

@@ -21,9 +21,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@conduit/api": "workspace:*"
+    "@conduit/api": "workspace:*",
+    "commander": "^14.0.0"
   },
   "devDependencies": {
     "vitest": "~3.2.7"
+  },
+  "bin": {
+    "conduit": "./dist/index.js"
   }
 }

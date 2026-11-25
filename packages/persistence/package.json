@@ -19,14 +19,15 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "db:generate": "node ../../scripts/db-stub.mjs generate",
-    "db:migrate": "node ../../scripts/db-stub.mjs migrate"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
-    "@conduit/shared": "workspace:*"
+    "@conduit/shared": "workspace:*",
+    "drizzle-orm": "1.0.0-rc.6"
   },
   "devDependencies": {
     "vitest": "~3.2.7",
-    "drizzle-kit": "^0.31.11"
+    "drizzle-kit": "1.0.0-rc.6"
   }
 }

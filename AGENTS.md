@@ -120,7 +120,7 @@ skills        → shared
 workspace     → shared
 runtime       → shared, persistence
 core          → shared, persistence, runtime, providers, tools, skills, workspace
-api           → core
+api           → core, shared (contract types only)
 apps/*        → api ONLY (never import core/runtime/persistence directly)
 ```
 

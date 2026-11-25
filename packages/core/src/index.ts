@@ -1,6 +1,10 @@
 /**
  * Public entrypoint for @conduit/core.
  *
- * Scaffolded in Phase 0; the implementation arrives with the owning milestone.
+ * User-facing services: projects, sessions, agents, tasks, teams, composition root.
  */
 export const PACKAGE_NAME = '@conduit/core' as const;
+
+export * from './projects/index.js';
+export * from './sessions/index.js';
+export * from './composition/create-core.js';

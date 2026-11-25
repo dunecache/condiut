@@ -30,6 +30,6 @@ describe('boundary checker (AGENTS.md §5)', () => {
   });
 
   it('knows every declared internal dependency', () => {
-    expect(ALLOWED_DEPENDENCIES['@conduit/api']).toEqual(['@conduit/core']);
+    expect(ALLOWED_DEPENDENCIES['@conduit/api']).toEqual(['@conduit/core', '@conduit/shared']);
   });
 });

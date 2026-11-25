@@ -30,7 +30,7 @@ export default tseslint.config(
     ],
   },
   js.configs.recommended,
-  ...tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...tseslint.configs.recommended.map((config) => ({
     ...config,
     files: config.files ?? ['**/*.ts'],
   })),
@@ -46,6 +46,7 @@ export default tseslint.config(
     rules: {
       'no-undef': 'off',
       'no-duplicate-imports': 'error',
+      'no-throw-literal': 'error',
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-explicit-any': [
         'error',

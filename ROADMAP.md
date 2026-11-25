@@ -152,7 +152,7 @@ session management, and the application API contract (reference Milestone 1).
 
 **Critical path:** P0 → LA-T1 → LB-T2 → LC-T2 → J1.
 
-#### M1-LA-T1 — Domain model types and Zod schemas `[ ]` `Lane A`
+#### M1-LA-T1 — Domain model types and Zod schemas `[x]` `Lane A`
 **Depends on** P0-T2 · **Parallel with** P0-T3 · **Unblocks** LB-T1, LC-T1
 **Scope:** Define all domain entities (reference §2, §10.1) as types + Zod schemas: `Agent`,
 `Session`, `Message`, `Task` + task states, `Run` + execution lifecycle states, `Team`,
@@ -164,8 +164,9 @@ session management, and the application API contract (reference Milestone 1).
 `packages/shared/src/ids.ts`.
 **Acceptance:** (a) every schema round-trips a valid fixture and rejects an invalid one in unit
 tests; (b) Agent/Session/Task/Run are distinct non-mergeable types; (c) typecheck + boundary green.
+**Result:** Domain entities, Zod schemas, and prefixed IDs live in `packages/shared`; fixtures round-trip and invalid shapes are rejected; Agent/Session/Task/Run stay distinct.
 
-#### M1-LA-T2 — Typed event bus `[ ]` `Lane A`
+#### M1-LA-T2 — Typed event bus `[x]` `Lane A`
 **Depends on** M1-LA-T1 · **Parallel with** LB-T1, LC-T1
 **Scope:** In-process typed event bus (reference §5, ADR-004): typed event map, publish/subscribe,
 `AsyncIterable` subscription interface, per-subscriber bounded buffers with drop-oldest policy, a
@@ -175,8 +176,9 @@ flushes and closes subscribers. No external broker dependencies.
 **Acceptance:** (a) ordered delivery per subscriber under concurrent publishers; (b) slow consumer
 exercises backpressure without unbounded memory growth (test with 10k events); (c) batching helper
 coalesces N deltas into one emission within the window.
+**Result:** Typed in-process `EventBus` with ordered delivery, bounded drop-oldest buffers (10k-event test), `streamAll`, window batching, and flush-on-dispose.
 
-#### M1-LA-T3 — Error model and structured results `[ ]` `Lane A`
+#### M1-LA-T3 — Error model and structured results `[x]` `Lane A`
 **Depends on** M1-LA-T1 · **Parallel with** LB-T1, LC-T1
 **Scope:** `ConduitError` base + hierarchy: `DomainError`, `ProviderError` (auth, rate-limit,
 network, aborted), `ToolError`, `PermissionError`, `CancellationError`; error codes registry;
@@ -185,8 +187,9 @@ network, aborted), `ToolError`, `PermissionError`, `CancellationError`; error co
 **Acceptance:** (a) each error class round-trips through its Zod schema; (b) cancellation is
 distinguishable from failure in serialized form; (c) no `throw` of non-Error values anywhere
 (lint rule passes).
+**Result:** `ConduitError` hierarchy, code registry, `Result<T,E>` envelope, and serialized-error schema; cancellation is distinct; `no-throw-literal` enforced by lint.
 
-#### M1-LB-T1 — SQLite + Drizzle bootstrap `[ ]` `Lane B`
+#### M1-LB-T1 — SQLite + Drizzle bootstrap `[x]` `Lane B`
 **Depends on** M1-LA-T1 · **Parallel with** LA-T2, LA-T3, LC-T1
 **Scope:** Set up Drizzle + `better-sqlite3` in `packages/persistence`: connection factory (WAL
 mode, foreign keys on), data-directory layout (`<dataDir>/conduit.db`, `artifacts/`, `logs/`),
@@ -194,8 +197,9 @@ drizzle-kit migration tooling wired to `pnpm db:generate` / `db:migrate`, migrat
 **Deliverables:** `packages/persistence/src/db/*`, drizzle config, first empty migration.
 **Acceptance:** (a) fresh data dir migrates cleanly; (b) WAL and FK enforcement verified by test;
 (c) two connections to the same file do not corrupt state (smoke test).
+**Result:** WAL/FK SQLite bootstrap on Node `node:sqlite` + Drizzle, data-dir layout, generated migration, and applied-migration test (see ADR-007).
 
-#### M1-LB-T2 — Schema and repositories `[ ]` `Lane B`
+#### M1-LB-T2 — Schema and repositories `[x]` `Lane B`
 **Depends on** M1-LB-T1 · **Parallel with** LA-T2, LA-T3, LC-T1
 **Scope:** Tables (AGENTS.md §8 conventions): `projects`, `agents`, `sessions`, `messages`,
 `tasks`, `runs`, `teams`, `team_members`, `workspaces`, `provider_definitions`,
@@ -205,8 +209,9 @@ session→messages, task→runs, agent→sessions; soft-delete flags on `agents`
 **Deliverables:** `packages/persistence/src/schema/*.ts`, `packages/persistence/src/repos/*.ts`.
 **Acceptance:** (a) CRUD round-trip tests for every aggregate; (b) FK constraints reject orphaned
 rows; (c) usage/tool-execution tables reject `UPDATE`/`DELETE` via trigger or repo-layer guard.
+**Result:** 15 Drizzle tables and one typed repository per aggregate with indexes, soft deletes, append-only guards, and FK rejection tests.
 
-#### M1-LB-T3 — Filesystem artifact store `[ ]` `Lane B`
+#### M1-LB-T3 — Filesystem artifact store `[x]` `Lane B`
 **Depends on** M1-LB-T1 · **Parallel with** LB-T2 (different paths), LA-T2, LA-T3
 **Scope:** Content-addressed blob store under `<dataDir>/artifacts/` (sha256 keying), with DB
 pointer records in `artifacts` (path, size, mime, owner session/run). API: put, get, stat, delete
@@ -214,8 +219,9 @@ orphans (GC sweep). Used later for screenshots, exports, large tool outputs.
 **Deliverables:** `packages/persistence/src/artifacts/*`.
 **Acceptance:** (a) put/get round-trip with integrity check; (b) GC removes unreferenced blobs and
 never removes referenced ones; (c) works when data dir is relocated (relative path handling).
+**Result:** sha256 content-addressed artifact store with pointer rows, integrity checks, orphan GC, and relocated-data-dir test.
 
-#### M1-LC-T1 — Project detection and registration `[ ]` `Lane C`
+#### M1-LC-T1 — Project detection and registration `[x]` `Lane C`
 **Depends on** M1-LA-T1 · **Parallel with** LB-T1, LB-T3
 **Scope:** Service + repo wiring to detect a Git repository from a path (uses `git rev-parse`),
 register a `Project` record (canonical path, default branch, name), list/unregister, re-register
@@ -224,8 +230,9 @@ idempotently. No worktree logic yet (that is M5).
 detection util).
 **Acceptance:** (a) fixture repo detected and registered; (b) re-registering the same path updates
 rather than duplicates; (c) non-Git directory produces a typed error.
+**Result:** Git detection util in `packages/workspace` plus a core registration service: fixture detection, idempotent re-registration, typed non-Git error.
 
-#### M1-LC-T2 — Session manager `[ ]` `Lane C`
+#### M1-LC-T2 — Session manager `[x]` `Lane C`
 **Depends on** LA-T1, LB-T2 · **Parallel with** LA-T2, LA-T3, LC-T3
 **Scope:** Create/list/resume/close sessions; append messages; bind session ↔ agent definition
 (one definition → many concurrent sessions enforced nowhere, supported everywhere); session state
@@ -234,8 +241,9 @@ query. Emits `session.*` events on the bus. No LLM calls in this task.
 **Acceptance:** (a) persistence round-trip: create → append → reload → identical history;
 (b) two concurrent sessions of one agent work independently; (c) `session.*` events observed
 on the bus during operations.
+**Result:** Async session manager: history survives a fresh manager, two sessions of one agent stay independent, and `session.*` events are observed.
 
-#### M1-LC-T3 — Application API contract `[ ]` `Lane C` *(contract — freezes at this task)*
+#### M1-LC-T3 — Application API contract `[x]` `Lane C` *(contract — freezes at this task)*
 **Depends on** LA-T1, LA-T2, LA-T3 · **Parallel with** LB-T2, LB-T3
 **Scope:** The typed API that every future client codes against (reference §4.7, ARCHITECTURE §5):
 service interfaces (agents, sessions, tasks, runs, teams, providers, models, tools, skills,
@@ -246,8 +254,9 @@ importable and testable before services exist. Changes after M1 require join-tas
 **Acceptance:** (a) contract compiles standalone against `@conduit/shared` types only;
 (b) in-process adapter passes a smoke test for every service group; (c) event envelope schema
 round-trips; (d) documented in `docs/ARCHITECTURE.md` §5.
+**Result:** Frozen 16-group typed API contract, Zod event envelope, stub core, and in-process adapter; documented in ARCHITECTURE §5.
 
-#### M1-J1 — Composition root and persistence gate `[ ]` `Join`
+#### M1-J1 — Composition root and persistence gate `[x]` `Join`
 **Depends on** LA-T1..T3, LB-T1..T3, LC-T1..T3 · **Parallel with** —
 **Scope:** `createConduitCore(options)` composition root in `packages/core` wiring repos, services,
 event bus, and the in-process API adapter. Kill-and-restart persistence test: boot core, create
@@ -255,14 +264,16 @@ agent/session/task, destroy process, boot again, verify state and history intact
 **Deliverables:** `packages/core/src/composition/*`, `apps/cli/src/commands/verify-core.ts`.
 **Acceptance:** (a) restart test passes (acceptance criterion 10 of the MVP); (b) `conduit
 verify-core` CLI command exits 0 on a fresh data dir; (c) no package boundary violations.
+**Result:** `createConduitCore()` wires repos/services/events; close-and-reboot persistence gate passes; `conduit verify-core` reports 16 service groups.
 
-#### M1-J2 — Integration suite and docs `[ ]` `Join`
+#### M1-J2 — Integration suite and docs `[x]` `Join`
 **Depends on** M1-J1 · **Parallel with** —
 **Scope:** Cross-package integration suite (services + repos + events together); finalize
 `docs/ARCHITECTURE.md` §3 entity model with the implemented schema; tick ROADMAP + M1 brief.
 **Deliverables:** `packages/core/__integration__/*`, docs updates.
 **Acceptance:** (a) `pnpm test:integration` green; (b) ARCHITECTURE §3 matches shipped schema;
 (c) all M1 checkboxes ticked.
+**Result:** Cross-package integration suite green (restart + services/repos/events); ARCHITECTURE §3 now matches the shipped schema; all M1 checkboxes ticked.
 
 **Milestone 1 gate:** `M1-J1` restart test + `M1-J2` integration suite green.
 

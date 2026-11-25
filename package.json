@@ -10,9 +10,9 @@
     "pnpm": ">=9"
   },
   "scripts": {
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "lint": "eslint . && pnpm boundary:check",
+    "build": "pnpm -r --workspace-concurrency=1 build",
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
+    "lint": "node --max-old-space-size=4096 ./node_modules/eslint/bin/eslint.js . && pnpm boundary:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",

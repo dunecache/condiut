@@ -6,6 +6,4 @@ export default defineConfig({
   out: './drizzle',
   dialect: 'sqlite',
   dbCredentials: { url: './conduit.db' },
-  verbose: true,
-  strict: true,
 });

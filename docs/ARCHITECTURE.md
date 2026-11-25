@@ -61,6 +61,14 @@ Project 1──────────* Workspace (worktree + branch)
   WAITING_FOR_APPROVAL | WAITING_FOR_CHILD} → COMPLETED | FAILED | CANCELLED`
 - Schema and migration ownership: `packages/persistence` (finalized in M1-LB-T2).
 
+**Shipped tables (M1):** `projects`, `agents`, `sessions`, `messages`, `tasks`, `runs`, `teams`,
+`team_members`, `workspaces`, `provider_definitions`, `provider_connections`, `tool_executions`,
+`usage_records`, `approvals`, `artifacts`. Every table has prefixed `id`, `created_at`, and
+`updated_at`. Indexes: `sessions(agent_id)`, `messages(session_id)`, `runs(task_id)`,
+`usage_records(session_id)`, `projects(path)`, `artifacts(sha256)`. `tool_executions`,
+`usage_records`, and `approvals` are append-only; `agents` and `provider_connections` soft-delete
+via `status`. The six domain concepts above remain distinct in code and in storage.
+
 ## 4. Event taxonomy *(to finalize in M1-LA-T2 / M2-LC-T2 / M3-LB-T3)*
 
 Planned event groups on the typed event bus (all payloads Zod-validated):
@@ -86,6 +94,11 @@ observe the same runtime (OpenCode pattern, reference §4.7):
 - **Transport:** in-process for the CLI; local API + SSE/event stream for the TUI and desktop.
   Authentication for local API clients lands with the TUI (M7).
 - Rule: `apps/*` never import core internals — only `packages/api`.
+- **Frozen in M1-LC-T3:** `packages/api/src/contracts/*` defines 16 service groups plus
+  `AsyncIterable<ConduitEventEnvelope>` and its Zod envelope. `packages/api/src/inprocess.ts` is
+  the in-process adapter. The contract compiles against `@conduit/shared` types only; `api`
+  depends on `core` for the composition root and on `shared` for contract types (AGENTS.md §5).
+  `apps/cli` consumes `createConduitCore()` through the API boundary only.
 
 ## 6. Execution pipeline *(diagram to finalize in M3-J2)*
 
@@ -134,6 +147,7 @@ work. A worktree is **not** a security sandbox — filesystem/process boundaries
 | ADR-004 | In-process typed event bus with async iterators; no broker for v1 | Accepted |
 | ADR-005 | Manager-led team orchestration via orchestrator + shared task records; no peer-to-peer messaging in MVP | Accepted |
 | ADR-006 | Desktop shell choice (Tauri vs Electron) | Proposed — M8 spike decides |
+| ADR-007 | Use Node's built-in `node:sqlite` + Drizzle `node-sqlite` driver instead of `better-sqlite3`: no Android/arm64 prebuild or native toolchain is available; same SQLite + Drizzle stack, WAL/FK semantics preserved | Accepted (M1-LB-T1) |
 
 New ADR template: *Context → Decision → Consequences → Status*.
 
