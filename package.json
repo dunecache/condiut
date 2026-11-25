@@ -1,0 +1,36 @@
+{
+  "name": "conduit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first, extensible multi-agent orchestration platform for coding work",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=9"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint . && pnpm boundary:check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:integration": "vitest run --project integration",
+    "db:generate": "pnpm --filter @conduit/persistence db:generate",
+    "db:migrate": "pnpm --filter @conduit/persistence db:migrate",
+    "dev:tui": "pnpm --filter @conduit/tui dev",
+    "boundary:check": "node scripts/boundary-check.mjs",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.0.0",
+    "eslint": "~9.39.5",
+    "globals": "^16.0.0",
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "~3.2.7"
+  }
+}

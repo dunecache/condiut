@@ -1,0 +1,146 @@
+# Conduit — Architecture
+
+> Status: **seeded** from the technical product reference at Phase 0. Maintained from Milestone 1
+> onward: every PR that changes a module boundary or a public interface updates this file (see
+> `AGENTS.md` §13). Sections marked *(to finalize in Mx)* are placeholders with committed owners.
+
+## 1. System shape — modular monolith
+
+Conduit runs as a single Node.js process initially. Boundaries are logical, enforced by package
+dependency rules (`AGENTS.md` §5), not by deployment. Do not introduce services, brokers, or
+distributed infrastructure without an ADR.
+
+```
+Presentation
+├── React Ink TUI (apps/tui)
+└── Future Tauri / Electron desktop
+          │  typed application API + event stream (packages/api)
+          ▼
+Application core (packages/core)
+├── Agent manager · Session manager · Task orchestrator · Team manager · Project registry
+          ▼
+Execution runtime (packages/runtime)
+├── LLM execution engine · Tool executor · Subagent scheduler · Event bus
+          ▼
+Providers (packages/providers)     Tools (packages/tools)      Skills (packages/skills)
+Workspace (packages/workspace)     Persistence (packages/persistence)
+          │
+          ├── LLM APIs (via adapters)     ├── MCP servers
+          ├── Playwright (M8)             ├── Git CLI + shell
+          └── SQLite + filesystem artifacts
+```
+
+## 2. Module responsibilities
+
+| Component | Responsibility | Implemented in |
+|---|---|---|
+| Application core | Domain logic and application APIs | `packages/core` (M1) |
+| Agent runtime | Model loops and agent execution | `packages/runtime` (M3) |
+| Orchestrator | Coordinates agents, tasks, teams | `packages/core` (M4, M6) |
+| Provider layer | Connects to LLM APIs | `packages/providers` (M2) |
+| Tool runtime | Validates and executes tools | `packages/tools` (M3) |
+| Workspace layer | Git and filesystem execution environments | `packages/workspace` (M5) |
+| Browser runtime | Browser lifecycle and automation | `packages/tools/browser` (M8) |
+| Persistence | Durable application state | `packages/persistence` (M1) |
+| TUI / desktop | Display and control execution | `apps/tui` (M7), `apps/desktop` (M8) |
+
+## 3. Entity model
+
+Six concepts, never merged (`AGENTS.md` §11):
+
+```
+ProviderDefinition 1──* ProviderConnection
+Agent 1────────────* Session *──────────1 Workspace (optional)
+Task 1─────────────* Run *──────────────* Session
+Team *─────────────* Agent (members + manager)
+Project 1──────────* Workspace (worktree + branch)
+```
+
+- **Task states:** `pending → assigned → running → waiting → completed | failed | cancelled`
+- **Run/execution lifecycle:** `CREATED → QUEUED → RUNNING{STREAMING | WAITING_FOR_TOOL |
+  WAITING_FOR_APPROVAL | WAITING_FOR_CHILD} → COMPLETED | FAILED | CANCELLED`
+- Schema and migration ownership: `packages/persistence` (finalized in M1-LB-T2).
+
+## 4. Event taxonomy *(to finalize in M1-LA-T2 / M2-LC-T2 / M3-LB-T3)*
+
+Planned event groups on the typed event bus (all payloads Zod-validated):
+
+| Group | Examples | Emitted by | Consumed by |
+|---|---|---|---|
+| `session.*` | created, resumed, closed | session manager | API stream, TUI |
+| `stream.*` | text delta, tool-call delta, usage | LLM runtime | API stream, TUI |
+| `tool.*` | call.started, call.completed, call.failed | tool executor | API stream, TUI, audit |
+| `permission.*` | request.raised, request.resolved | permission engine | approval prompts |
+| `child.*` | spawned, completed, failed | subagent scheduler | parent agent, TUI |
+| `task.*` | assigned, state.changed | task orchestrator | task views |
+| `workspace.*` | created, assigned, conflicted | workspace layer | workspace views |
+| `usage.*` | request.recorded | usage tracker | cost views |
+
+## 5. Application API surface *(contract frozen in M1-LC-T3)*
+
+`packages/api` exposes a typed services facade plus an event stream, so TUI and desktop clients
+observe the same runtime (OpenCode pattern, reference §4.7):
+
+- **Services:** agents, sessions, tasks, runs, teams, providers, models, tools, skills,
+  workspaces, approvals, usage, projects.
+- **Transport:** in-process for the CLI; local API + SSE/event stream for the TUI and desktop.
+  Authentication for local API clients lands with the TUI (M7).
+- Rule: `apps/*` never import core internals — only `packages/api`.
+
+## 6. Execution pipeline *(diagram to finalize in M3-J2)*
+
+```
+prompt → agent loop (runtime) → provider stream → tool-call deltas
+      → permission gate (allow/ask/deny) → tool executor (timeout, cancellation)
+      → structured results → loop until stop → run record + usage + events
+```
+
+Cancellation propagates end-to-end via `AbortSignal`; every wait has a timeout.
+
+## 7. Workspace model *(to finalize in M5)*
+
+```
+repository/
+├── .git/
+├── src/  package.json
+└── .agent-workspaces/
+    ├── manager/          worktree + dedicated branch
+    ├── frontend-agent/
+    └── backend-agent/
+```
+
+A workspace registry connects project ↔ worktree ↔ branch ↔ agent ↔ session. Read-only agents may
+inspect shared project context without a write-enabled worktree. Cleanup preserves uncommitted
+work. A worktree is **not** a security sandbox — filesystem/process boundaries are separate.
+
+## 8. Security model *(finalized across M2/M3/M5/M8)*
+
+| Boundary | Mechanism |
+|---|---|
+| Credentials | Isolated vault (M2-LA-T2); redaction in logs, events, API payloads |
+| Tool access | Permission engine: allow/ask/deny with resource patterns (M3-LD-T1/T2) |
+| Filesystem | Path confinement inside workspace roots for file tools (M3-LC-T2) |
+| Process | Shell tool with approval hooks and timeouts (M3-LC-T3) |
+| Browser | Per-session browser contexts; no cross-agent cookie access (M8) |
+| Untrusted content | Tool and browser output treated as data, never as host instructions |
+
+## 9. ADR log
+
+| # | Decision | Status |
+|---|---|---|
+| ADR-001 | Modular monolith, single Node.js process; boundaries enforced by package rules | Accepted |
+| ADR-002 | Own `ProviderAdapter` interface; Vercel AI SDK used inside adapters only, its types never exported | Accepted |
+| ADR-003 | SQLite + Drizzle for state; filesystem artifact store for large blobs | Accepted |
+| ADR-004 | In-process typed event bus with async iterators; no broker for v1 | Accepted |
+| ADR-005 | Manager-led team orchestration via orchestrator + shared task records; no peer-to-peer messaging in MVP | Accepted |
+| ADR-006 | Desktop shell choice (Tauri vs Electron) | Proposed — M8 spike decides |
+
+New ADR template: *Context → Decision → Consequences → Status*.
+
+## 10. Open questions
+
+- OpenCode Console / OpenCode Zen integration semantics: verify current official documentation and
+  source before implementing (owner: M2-LB-T2 research subtask).
+- Credential vault implementation: OS keychain vs encrypted file with `0600` permissions
+  (decided in M2-LA-T2, recorded as an ADR).
+- Desktop shell trade-off (runtime sidecar vs Node reuse) — M8-LB-T1 decision doc.

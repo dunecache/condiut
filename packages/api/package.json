@@ -1,0 +1,29 @@
+{
+  "name": "@conduit/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed application API and event stream",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@conduit/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "~3.2.7"
+  }
+}
