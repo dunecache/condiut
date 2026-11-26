@@ -13,6 +13,7 @@ export interface ExecutorDeps {
   checkAccess?: (
     toolName: string,
     input: unknown,
+    context: ToolContext,
   ) => Promise<{ allowed: boolean; reason?: string }>;
   defaultTimeoutMs?: number;
 }
@@ -37,11 +38,18 @@ export class ToolExecutor {
       .update(JSON.stringify(rawInput ?? {}))
       .digest('hex');
     if (tool === undefined)
-      return this.fail(toolName, inputHash, started, new ToolError(`unknown tool: ${toolName}`));
+      return this.fail(
+        context.sessionId,
+        toolName,
+        inputHash,
+        started,
+        new ToolError(`unknown tool: ${toolName}`),
+      );
 
     const parsed = tool.inputSchema.safeParse(rawInput);
     if (!parsed.success) {
       return this.fail(
+        context.sessionId,
         toolName,
         inputHash,
         started,
@@ -50,9 +58,10 @@ export class ToolExecutor {
     }
 
     if (this.deps.checkAccess !== undefined) {
-      const access = await this.deps.checkAccess(toolName, parsed.data);
+      const access = await this.deps.checkAccess(toolName, parsed.data, context);
       if (!access.allowed) {
         return this.fail(
+          context.sessionId,
           toolName,
           inputHash,
           started,
@@ -81,14 +90,21 @@ export class ToolExecutor {
         }),
       ]);
       const result = { toolName, ok: true, output, durationMs: Date.now() - started };
-      await this.deps.history({ toolName, inputHash, ok: true, durationMs: result.durationMs });
+      await this.deps.history({
+        sessionId: context.sessionId,
+        toolName,
+        inputHash,
+        ok: true,
+        durationMs: result.durationMs,
+      });
       return result;
     } catch (cause) {
-      return this.fail(toolName, inputHash, started, cause);
+      return this.fail(context.sessionId, toolName, inputHash, started, cause);
     }
   }
 
   private async fail(
+    sessionId: string | undefined,
     toolName: string,
     inputHash: string,
     started: number,
@@ -96,6 +112,7 @@ export class ToolExecutor {
   ): Promise<ToolExecutionResult> {
     const error = serialize(cause);
     await this.deps.history({
+      sessionId,
       toolName,
       inputHash,
       ok: false,

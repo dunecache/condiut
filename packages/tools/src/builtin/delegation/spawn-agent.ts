@@ -33,7 +33,7 @@ export interface SpawnedChild {
 }
 
 export interface SpawnToolDeps {
-  spawn(input: SpawnAgentToolInput): Promise<SpawnedChild>;
+  spawn(input: SpawnAgentToolInput, sessionId?: string): Promise<SpawnedChild>;
 }
 
 /** agent.spawn — fresh context by default; inheritance happens only via explicit fields. */
@@ -44,6 +44,6 @@ export function createSpawnAgentTool(
     name: 'agent.spawn',
     description: 'Spawn a child agent with its own prompt and optional provider/model.',
     inputSchema: spawnAgentInputSchema,
-    execute: (input) => deps.spawn(input),
+    execute: (input, context) => deps.spawn(input, context.sessionId),
   };
 }

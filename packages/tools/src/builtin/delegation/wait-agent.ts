@@ -15,7 +15,7 @@ export interface ChildResult {
 }
 
 export interface WaitToolDeps {
-  wait(sessionIds: string[], timeoutMs: number): Promise<ChildResult[]>;
+  wait(sessionIds: string[], timeoutMs: number, sessionId?: string): Promise<ChildResult[]>;
 }
 
 /** agent.wait — returns structured results (including partial/failed) to the parent model. */
@@ -26,6 +26,8 @@ export function createWaitAgentTool(
     name: 'agent.wait',
     description: 'Wait for child agents and return their structured results.',
     inputSchema: waitAgentInputSchema,
-    execute: async (input) => ({ children: await deps.wait(input.sessionIds, input.timeoutMs) }),
+    execute: async (input, context) => ({
+      children: await deps.wait(input.sessionIds, input.timeoutMs, context.sessionId),
+    }),
   };
 }

@@ -28,6 +28,14 @@ export interface ConduitEventMap {
   'child.spawned': { parentSessionId: string; childSessionId: string; depth: number };
   'child.completed': { childSessionId: string; result: string };
   'child.failed': { childSessionId: string; error: SerializedError };
+  'task.state.changed': { taskId: string; state: string };
+  'task.message.posted': {
+    taskId: string;
+    fromAgentId: string;
+    toAgentId: string;
+    message: string;
+  };
+  'mcp.status.changed': { server: string; status: 'stopped' | 'starting' | 'running' | 'failed' };
 }
 
 export type EventTypeOf<M> = Extract<keyof M, string>;

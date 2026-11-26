@@ -11,12 +11,20 @@ import {
 import { createCredentialVault, ProviderRegistry, type CredentialVault } from '@conduit/providers';
 import { EventBus } from '@conduit/runtime';
 import { redactSecrets } from '@conduit/shared';
-import { BUILTIN_TOOL_NAMES } from '@conduit/tools';
+import {
+  BUILTIN_TOOL_NAMES,
+  McpLifecycle,
+  bridgeMcpTools,
+  enabledTools,
+  loadCustomTools,
+} from '@conduit/tools';
+import { SkillCatalog, discoverSkills } from '@conduit/skills';
 import { AgentManager } from '../agents/manager.js';
 import { EngineService } from '../engine/service.js';
 import { ProviderService } from '../providers/service.js';
 import { ProjectService } from '../projects/service.js';
 import { SessionManager } from '../sessions/manager.js';
+import { TeamManager, TeamOrchestration } from '../teams/index.js';
 import { createWorkspaceRecovery } from '../workspaces/recovery.js';
 
 const migrationsDir = fileURLToPath(new URL('../../../persistence/drizzle', import.meta.url));
@@ -71,6 +79,8 @@ export interface ConduitCore {
   readonly agents: AgentManager;
   readonly engine: EngineService;
   readonly workspaces: ReturnType<typeof createWorkspaceRecovery>;
+  readonly teams: TeamManager;
+  readonly teamRuns: TeamOrchestration;
   readonly vault: CredentialVault;
   readonly eventStream: AsyncIterable<CoreEventEnvelope>;
   close(): void;
@@ -105,9 +115,18 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
         return false;
       }
     },
-    knownTool: (name) => (BUILTIN_TOOL_NAMES as readonly string[]).includes(name),
+    // Namespaced tools come from custom packages or MCP bridges (M6).
+    knownTool: (name) =>
+      (BUILTIN_TOOL_NAMES as readonly string[]).includes(name) || name.includes('.'),
   });
   const workspaces = createWorkspaceRecovery(handle.db);
+  const teams = new TeamManager(handle.db);
+  const mcpLifecycle = new McpLifecycle((server, status) => {
+    events.publish('mcp.status.changed', { server, status: status as 'running' });
+  });
+  const skillCatalog = new SkillCatalog(
+    discoverSkills(options.workspaceRoot ?? resolveDataLayout(options.dataDir).root).skills,
+  );
   const engine = new EngineService({
     db: handle.db,
     events,
@@ -116,7 +135,12 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     providers,
     workspaceRoot: options.workspaceRoot ?? resolveDataLayout(options.dataDir).root,
     workspaceInfo: (sessionId) => workspaces.info(sessionId),
+    workspaceRootForSession: async (sessionId) => {
+      const assignment = await workspaces.registry.bySession(sessionId);
+      return assignment?.path ?? options.workspaceRoot ?? resolveDataLayout(options.dataDir).root;
+    },
   });
+  const teamRuns = new TeamOrchestration(handle.db, events, teams, engine, engine.scheduler);
 
   async function* eventStream(): AsyncIterableIterator<CoreEventEnvelope> {
     const source = events.all();
@@ -156,7 +180,18 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     messages: emptyCrud(),
     tasks: emptyCrud(),
     runs: emptyCrud(),
-    teams: emptyCrud(),
+    teams: {
+      list: () => teams.list(),
+      get: (id: string) => teams.get(id).catch(() => undefined),
+      create: (input: Parameters<TeamManager['create']>[0]) => teams.create(input),
+      status: (id: string) => teams.status(id),
+      run: (
+        id: string,
+        objective: string,
+        constraints?: string[],
+        sessionsByAgent?: ReadonlyMap<string, string>,
+      ) => teamRuns.run(id, objective, constraints, sessionsByAgent),
+    },
     providers: {
       list: () => registry.listConnections(),
       get: (id: string) => registry.getConnection(id).catch(() => undefined),
@@ -168,8 +203,59 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
       testConnection: (id: string) => providers.testConnection(id),
     },
     models: emptyCrud(),
-    tools: emptyCrud(),
-    skills: emptyCrud(),
+    tools: {
+      list: () => engine.tools.names(),
+      loadCustom: async (agentId?: string) => {
+        const result = await loadCustomTools(
+          options.workspaceRoot ?? resolveDataLayout(options.dataDir).root,
+        );
+        const enableList = agentId === undefined ? undefined : (await agents.get(agentId)).tools;
+        for (const tool of enabledTools(result.tools, enableList)) {
+          if (engine.tools.get(tool.name) === undefined) engine.tools.register(tool);
+        }
+        for (const error of result.errors) {
+          events.publish('tool.call.failed', {
+            runId: 'custom-tool-loader',
+            tool: 'custom',
+            error: {
+              name: 'ValidationError',
+              code: 'validation',
+              message: error,
+              cancelled: false,
+              details: {},
+            },
+          });
+        }
+        return { loaded: result.tools.map((tool) => tool.name), errors: result.errors };
+      },
+    },
+    skills: {
+      summaries: async () => skillCatalog.summaries(),
+      load: async (name: string) => {
+        const skill = skillCatalog.load(name);
+        return { name: skill.name, description: skill.description, body: skill.body };
+      },
+    },
+    mcp: {
+      start: async (config: { name: string; command: string; args?: string[] }) => {
+        const client = await mcpLifecycle.start(config);
+        for (const tool of await bridgeMcpTools(client, engine.tools, {
+          namePrefix: config.name,
+        })) {
+          if (engine.tools.get(tool.name) === undefined) engine.tools.register(tool);
+        }
+        return { name: config.name, status: client.currentStatus() };
+      },
+      status: async (name: string) => mcpLifecycle.status(name),
+      enable: async (name: string) => {
+        mcpLifecycle.enable(name);
+        return true;
+      },
+      disable: async (name: string) => {
+        mcpLifecycle.disable(name);
+        return true;
+      },
+    },
     workspaces: {
       list: () => workspaces.registry.list(),
       get: (id: string) => workspaces.registry.require(id).catch(() => undefined),
@@ -190,7 +276,14 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     },
     usage: emptyCrud(),
     artifacts: emptyCrud(),
-    definitions: emptyCrud(),
+    definitions: {
+      list: () => registry.listDefinitions(),
+      get: (id: string) =>
+        registry.listDefinitions().then((all) => all.find((item) => item.id === id)),
+      create: (input: Parameters<ProviderRegistry['createDefinition']>[0]) =>
+        registry.createDefinition(input),
+      remove: async () => false,
+    },
   };
 
   return {
@@ -202,6 +295,8 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     agents,
     engine,
     workspaces,
+    teams,
+    teamRuns,
     vault,
     eventStream: eventStream(),
     close() {

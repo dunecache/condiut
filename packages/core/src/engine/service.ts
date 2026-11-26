@@ -51,6 +51,7 @@ export interface EngineDeps {
     status: string[];
     readOnly: boolean;
   }>;
+  workspaceRootForSession?: (sessionId: string) => Promise<string>;
 }
 
 /** Single-agent execution engine: owns tool access, approvals, and the loop. */
@@ -62,10 +63,9 @@ export class EngineService {
   readonly children: ChildRegistry;
   readonly scheduler: ChildScheduler;
   readonly cancelCascade = new CancelCascade();
-  private activeRules: PermissionRule[] = [];
-  private activeSessionId = '';
-  private activeProviderConnectionId = '';
-  private activeDepth = 0;
+  private readonly rulesBySession = new Map<string, PermissionRule[]>();
+  private readonly connectionBySession = new Map<string, string>();
+  private readonly depthBySession = new Map<string, number>();
   private readonly limits: LimitConfig;
   private readonly approvalRepo: ReturnType<typeof createApprovalsRepository>;
 
@@ -77,7 +77,11 @@ export class EngineService {
     for (const tool of [...filesystemTools, ...terminalTools, ...gitTools, ...searchTools]) {
       this.tools.register(tool);
     }
-    this.tools.register(createSpawnAgentTool({ spawn: (input) => this.spawnChild(input) }));
+    this.tools.register(
+      createSpawnAgentTool({
+        spawn: (input, sessionId) => this.spawnChild(input, sessionId ?? ''),
+      }),
+    );
     this.tools.register(
       createWaitAgentTool({
         wait: (sessionIds, timeoutMs) => this.waitForChildren(sessionIds, timeoutMs),
@@ -125,7 +129,7 @@ export class EngineService {
         const toolExecutionRepo = createToolExecutionsRepository(deps.db);
         await toolExecutionRepo.create({
           id: `tool_${createHash('sha256').update(`${record.toolName}${record.inputHash}${now}`).digest('hex').slice(0, 16)}`,
-          sessionId: this.activeSessionId,
+          sessionId: record.sessionId ?? '',
           toolName: record.toolName,
           input: record.inputHash,
           output: null,
@@ -135,15 +139,17 @@ export class EngineService {
           updatedAt: now,
         });
       },
-      checkAccess: (toolName, input) => this.checkAccess(toolName, input),
+      checkAccess: (toolName, input, context) =>
+        this.checkAccess(toolName, input, context.sessionId ?? ''),
     });
   }
 
   private async checkAccess(
     toolName: string,
     input: unknown,
+    sessionId: string,
   ): Promise<{ allowed: boolean; reason?: string }> {
-    const decision = evaluatePermission(this.activeRules, {
+    const decision = evaluatePermission(this.rulesBySession.get(sessionId) ?? [], {
       tool: toolName,
       resource: JSON.stringify(input ?? {}),
     });
@@ -151,7 +157,7 @@ export class EngineService {
       return { allowed: false, reason: `permission denied for ${toolName}` };
     if (decision.effect === 'allow') return { allowed: true };
     const resolution = await this.approvals.request({
-      sessionId: this.activeSessionId,
+      sessionId,
       tool: toolName,
       inputHash: createHash('sha256')
         .update(JSON.stringify(input ?? {}))
@@ -178,10 +184,13 @@ export class EngineService {
     const config = resolveAgentConfig(agent);
     const sessionId =
       input.sessionId ?? (await this.deps.sessions.create({ agentId: agent.id })).id;
-    this.activeRules = config.permissions;
-    this.activeSessionId = sessionId;
-    this.activeProviderConnectionId = agent.providerConnectionId;
-    this.activeDepth = input.depth ?? 0;
+    this.rulesBySession.set(sessionId, config.permissions);
+    this.connectionBySession.set(sessionId, agent.providerConnectionId);
+    this.depthBySession.set(sessionId, input.depth ?? 0);
+    const workspaceRoot =
+      this.deps.workspaceRootForSession === undefined
+        ? this.deps.workspaceRoot
+        : await this.deps.workspaceRootForSession(sessionId);
     const taskId =
       input.taskId ??
       `task_auto_${createHash('sha256').update(sessionId).digest('hex').slice(0, 16)}`;
@@ -221,7 +230,8 @@ export class EngineService {
           }),
         executeTool: (name, toolInput) =>
           this.executor.execute(name, toolInput, {
-            workspaceRoot: this.deps.workspaceRoot,
+            sessionId,
+            workspaceRoot,
             signal: input.signal,
           }),
         recordMessage: async (sid, role, content) => {
@@ -234,13 +244,16 @@ export class EngineService {
   }
 
   /** Spawn a fresh-context child with its own provider/model/prompt (M4-LA-T1). */
-  private async spawnChild(input: SpawnAgentToolInput): Promise<{
+  private async spawnChild(
+    input: SpawnAgentToolInput,
+    parentSessionId: string,
+  ): Promise<{
     childSessionId: string;
     status: 'running' | 'completed';
     result?: unknown;
     error?: string;
   }> {
-    const depth = this.activeDepth + 1;
+    const depth = (this.depthBySession.get(parentSessionId) ?? 0) + 1;
     assertDepth(depth, this.limits);
     assertBudget(0, 0, this.limits);
     const childAgent = await this.deps.agents.create({
@@ -248,21 +261,22 @@ export class EngineService {
       description: '',
       prompt: input.systemPrompt,
       providerConnectionId: (input.providerConnectionId ??
-        this.activeProviderConnectionId) as never,
+        this.connectionBySession.get(parentSessionId) ??
+        '') as never,
       model: input.model ?? { providerType: 'inherited', modelId: 'default' },
       tools: input.tools ?? [],
       permissions: input.permissions ?? [],
     });
     const childSession = await this.deps.sessions.create({ agentId: childAgent.id });
     const link = await this.children.link({
-      parentSessionId: this.activeSessionId,
+      parentSessionId,
       childSessionId: childSession.id,
       runId: `child_run_${createHash('sha256').update(childSession.id).digest('hex').slice(0, 16)}`,
       depth,
     });
-    this.cancelCascade.register(this.activeSessionId, childSession.id);
+    this.cancelCascade.register(parentSessionId, childSession.id);
     this.deps.events.publish('child.spawned', {
-      parentSessionId: this.activeSessionId,
+      parentSessionId,
       childSessionId: childSession.id,
       depth,
     });

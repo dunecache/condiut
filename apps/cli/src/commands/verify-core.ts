@@ -10,7 +10,11 @@ export async function verifyCore(
   const core = createConduitCore({ dataDir });
   try {
     const groups = Object.keys(core.services);
-    for (const service of Object.values(core.services)) await service.list();
+    for (const service of Object.values(core.services)) {
+      if (typeof (service as { list?: unknown }).list === 'function') {
+        await (service as { list: () => Promise<unknown> }).list();
+      }
+    }
     return { ok: true, groups: groups.length };
   } finally {
     await core.close();

@@ -4,8 +4,6 @@ import {
   type IdKind,
   type ModelRef,
   type ProviderConnection,
-  type SkillMeta,
-  type ToolDefinitionMeta,
 } from '@conduit/shared';
 import type { ConduitEventEnvelope } from './events.js';
 import type {
@@ -15,8 +13,6 @@ import type {
   CrudService,
   ModelDefinition,
   New,
-  Skill,
-  ToolDefinition,
   ProviderChatResult,
 } from './services.js';
 
@@ -109,7 +105,6 @@ export function createStubCore(): {
       messages: inMemoryCrud('message'),
       tasks: inMemoryCrud('task'),
       runs: inMemoryCrud('run'),
-      teams: inMemoryCrud('team'),
       providers: {
         ...inMemoryCrud<ProviderConnection, New<ProviderConnection>>('connection'),
         async complete(): Promise<ProviderChatResult> {
@@ -123,8 +118,6 @@ export function createStubCore(): {
         },
       },
       models: inMemoryCrud<ModelDefinition, ModelRef>('provider'),
-      tools: inMemoryCrud<ToolDefinition, ToolDefinitionMeta>('tool'),
-      skills: inMemoryCrud<Skill, SkillMeta>('skill'),
       workspaces: inMemoryCrud('workspace'),
       approvals: {
         async list(): Promise<ApprovalRequestView[]> {
@@ -144,6 +137,53 @@ export function createStubCore(): {
       projects: inMemoryCrud('project'),
       artifacts: inMemoryCrud('artifact'),
       definitions: inMemoryCrud('provider'),
+      teams: {
+        async list() {
+          return [];
+        },
+        async get() {
+          return undefined;
+        },
+        async create() {
+          throw new Error('teams require a configured core');
+        },
+        async status() {
+          return [];
+        },
+        async run() {
+          throw new Error('teams require a configured core');
+        },
+      },
+      skills: {
+        async summaries() {
+          return [];
+        },
+        async load(name: string) {
+          return { name, description: '', body: '' };
+        },
+      },
+      tools: {
+        async list() {
+          return [];
+        },
+        async loadCustom() {
+          return { loaded: [], errors: [] };
+        },
+      },
+      mcp: {
+        async start(config: { name: string }) {
+          return { name: config.name, status: 'running' };
+        },
+        async status() {
+          return 'stopped';
+        },
+        async enable() {
+          return true;
+        },
+        async disable() {
+          return true;
+        },
+      },
     },
     events: createStubEventStream(),
   };

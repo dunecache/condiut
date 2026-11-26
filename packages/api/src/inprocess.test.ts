@@ -7,26 +7,31 @@ describe('in-process API contract', () => {
     const stub = createStubCore();
     const api = createInProcessApi(stub);
     const groups = Object.keys(api.services);
-    expect(groups).toEqual([
-      'agents',
-      'sessions',
-      'messages',
-      'tasks',
-      'runs',
-      'teams',
-      'providers',
-      'models',
-      'tools',
-      'skills',
-      'workspaces',
-      'approvals',
-      'usage',
-      'projects',
-      'artifacts',
-      'definitions',
-    ]);
+    expect(groups.sort()).toEqual(
+      [
+        'agents',
+        'sessions',
+        'messages',
+        'tasks',
+        'runs',
+        'teams',
+        'providers',
+        'models',
+        'tools',
+        'skills',
+        'workspaces',
+        'approvals',
+        'usage',
+        'projects',
+        'artifacts',
+        'definitions',
+        'mcp',
+      ].sort(),
+    );
     for (const group of Object.values(api.services)) {
-      expect(await group.list()).toEqual([]);
+      if (typeof (group as { list?: unknown }).list === 'function') {
+        expect(await (group as { list: () => Promise<unknown[]> }).list()).toEqual([]);
+      }
     }
   });
 

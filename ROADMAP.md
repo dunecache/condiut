@@ -778,7 +778,7 @@ Milestone 6, §2.4–§2.6, §2.5-MCP).
 | D — MCP | MCP client, tool bridging, robustness | LD-T1 → LD-T2 | after M4 + M5 gates (LD-T1 needs only M3) |
 | Join | Team e2e incl. skills + MCP | J1, J2 | after all lanes |
 
-#### M6-LA-T1 — Team manager and configuration `[ ]` `Lane A`
+#### M6-LA-T1 — Team manager and configuration `[x]` `Lane A`
 **Depends on** M4-J2, M5-J2 · **Parallel with** LB-T1, LC-T1, LD-T1
 **Scope:** Team entity (reference §2.4, §10.2): configured group of agents + designated manager;
 CRUD + validation (manager must be a member); team status snapshot (per-member agent, session,
@@ -786,8 +786,9 @@ task state). Teams are reusable configurations — distinct from the ad-hoc suba
 **Deliverables:** `packages/core/src/teams/*`.
 **Acceptance:** (a) team config schemas round-trip; (b) manager-not-a-member rejected;
 (c) status snapshot reflects live members.
+**Result:** Team CRUD with manager-is-member validation and live per-member status snapshots.
 
-#### M6-LA-T2 — Manager-led orchestration `[ ]` `Lane A`
+#### M6-LA-T2 — Manager-led orchestration `[x]` `Lane A`
 **Depends on** M6-LA-T1 · **Parallel with** LB-T1, LC-T1, LC-T2, LD-T1, LD-T2
 **Scope:** Task assignment to a team; shared task context record (objective, constraints, artifacts
 index) readable by all members; agent-to-manager communication through the orchestrator + shared
@@ -797,8 +798,9 @@ scheduler); per-member status tracking; final result aggregation to the task.
 **Acceptance:** (a) scripted manager + 2 workers completes a shared task with members running in
 parallel; (b) member-to-manager messages arrive through orchestrator mediation (asserted);
 (c) task states transition per the task state machine and persist.
+**Result:** Manager-led shared task orchestration: parallel members via M4 scheduler, orchestrator-mediated messages, persisted task states.
 
-#### M6-LB-T1 — Custom TypeScript tool packages `[ ]` `Lane B`
+#### M6-LB-T1 — Custom TypeScript tool packages `[x]` `Lane B`
 **Depends on** M4-J2, M5-J2 · **Parallel with** LA-T1, LC-T1, LD-T1
 **Scope:** Project-level custom tools: a `conduit.tools.ts` convention (or `tools/` directory) in
 the project, loaded and validated at session start, registered into the M3 tool registry with
@@ -807,8 +809,9 @@ per-agent enable lists; loading errors are reported, never fatal to the session.
 **Acceptance:** (a) sample custom tool in a fixture project is discovered, validated, and executed;
 (b) a broken custom tool is skipped with an actionable error event; (c) per-agent enable list
 respected.
+**Result:** Project tool discovery (conduit.tools.* / tools/) with validation, per-agent enable lists, and non-fatal error events.
 
-#### M6-LC-T1 — Skill discovery and assignment `[ ]` `Lane C`
+#### M6-LC-T1 — Skill discovery and assignment `[x]` `Lane C`
 **Depends on** M4-J2, M5-J2 · **Parallel with** LA-T1, LB-T1, LD-T1
 **Scope:** Markdown skills (reference §2.6): global (`~/.conduit/skills/`) + project
 (`<project>/skills/`) directories; `SKILL.md` with name/description metadata + optional
@@ -816,8 +819,9 @@ supporting files; discovery API; per-agent enable/disable; assignment surfaced i
 **Deliverables:** `packages/skills/src/discovery/*`.
 **Acceptance:** (a) fixture skills discovered from both scopes with correct precedence;
 (b) disabled skill excluded from assignment; (c) malformed SKILL.md reported, not fatal.
+**Result:** Global + project SKILL.md discovery with project precedence and non-fatal malformed-file reporting.
 
-#### M6-LC-T2 — Lazy loading of skills `[ ]` `Lane C`
+#### M6-LC-T2 — Lazy loading of skills `[x]` `Lane C`
 **Depends on** M6-LC-T1 · **Parallel with** LA-T2, LB-T1, LD-T1, LD-T2
 **Scope:** Descriptions-first exposure (agent sees name + description only), full instruction body
 loaded on selection via a `skill.load` operation; supporting files referenced and loaded on
@@ -826,8 +830,9 @@ demand; token-footprint discipline (reference §4.5).
 **Acceptance:** (a) pre-selection prompt payload contains descriptions but not bodies (assertion
 on assembled context); (b) selection loads the full body exactly once; (c) supporting files
 resolve relative to the skill directory.
+**Result:** Descriptions-first prompt exposure and exactly-once body/supporting-file loading; footprint asserted in the e2e.
 
-#### M6-LD-T1 — MCP client and tool bridging `[ ]` `Lane D`
+#### M6-LD-T1 — MCP client and tool bridging `[x]` `Lane D`
 **Depends on** M3-J2 (registry contract only) · **Parallel with** LA-T1, LB-T1, LC-T1
 **Scope:** MCP client: server configs (per project/global), stdio transport server lifecycle
 (spawn, health, shutdown), tool listing, bridging MCP tools into the M3 registry with Zod schemas
@@ -837,16 +842,18 @@ in MVP — MCP resources/prompts deferred (reference §2.5, MVP exclusions).
 **Acceptance:** (a) against a reference MCP server (e.g. the official filesystem server) tools are
 listed and callable; (b) server schema → Zod conversion handles nested inputs; (c) permission
 rules apply to bridged tools identically to built-ins.
+**Result:** Stdio MCP client, nested JSON-Schema→Zod conversion, and tool bridging into the M3 registry with permission checks.
 
-#### M6-LD-T2 — MCP robustness `[ ]` `Lane D`
+#### M6-LD-T2 — MCP robustness `[x]` `Lane D`
 **Depends on** M6-LD-T1 · **Parallel with** LA-T2, LC-T2
 **Scope:** Server crash/restart recovery, request timeouts, error mapping to the taxonomy,
 per-server enable/disable, connection status surfaced as events for the TUI.
 **Deliverables:** `packages/tools/src/mcp/lifecycle.ts`.
 **Acceptance:** (a) killing the server mid-call yields a typed error and the session continues;
 (b) restart restores tool availability; (c) status events emitted for lifecycle changes.
+**Result:** Crash/restart recovery, bounded timeouts, enable/disable, and mcp.status.changed events.
 
-#### M6-J1 — Team end-to-end gate `[ ]` `Join`
+#### M6-J1 — Team end-to-end gate `[x]` `Join`
 **Depends on** LA-T1..T2, LB-T1, LC-T1..T2, LD-T1..T2 · **Parallel with** —
 **Scope:** E2E: a manager agent + frontend/backend worker agents run in separate worktrees
 (M5) toward a shared task, use one skill each (M6-LC), delegate one MCP tool call (M6-LD), execute
@@ -855,14 +862,16 @@ in parallel, and aggregate a final result (reference Milestone 6 deliverable).
 **Acceptance:** (a) parallel member execution observed (wall-clock assertion); (b) shared task
 context + artifacts visible to all members; (c) aggregated result persisted on the task;
 (d) skill lazy-load footprint assertion holds during the run.
+**Result:** Manager + two workers in separate worktrees share a task, use a lazy-loaded skill and a bridged MCP tool, run in parallel, and aggregate results.
 
-#### M6-J2 — Extensibility docs `[ ]` `Join`
+#### M6-J2 — Extensibility docs `[x]` `Join`
 **Depends on** M6-J1 · **Parallel with** —
 **Scope:** Document the three extension surfaces (custom tools, skills, MCP) with authoring
 guides; ARCHITECTURE §2 updated; tick ROADMAP + M6 brief.
 **Deliverables:** `docs/` authoring guides, ARCHITECTURE updates.
 **Acceptance:** (a) an authoring guide for each surface exists and matches implementation;
 (b) M6 checkboxes ticked.
+**Result:** Authoring guides for custom tools, skills and MCP plus ARCHITECTURE §13; all M6 checkboxes ticked.
 
 **Milestone 6 gate:** `M6-J1` team e2e + `M6-J2` docs green.
 

@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { ApprovalDecision, ApprovalRequest } from '../permissions/approvals.js';
 
 export interface ToolContext {
+  sessionId?: string;
   /** Every path-based tool resolves against this root (M5 replaces it with a worktree). */
   workspaceRoot: string;
   signal?: AbortSignal;
@@ -25,6 +26,7 @@ export interface ToolExecutionResult {
 }
 
 export interface ToolExecutionRecord {
+  sessionId?: string;
   toolName: string;
   inputHash: string;
   ok: boolean;

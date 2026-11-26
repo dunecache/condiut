@@ -1,6 +1,9 @@
 /**
  * Public entrypoint for @conduit/skills.
  *
- * Scaffolded in Phase 0; the implementation arrives with the owning milestone.
+ * Markdown skill discovery and lazy loading.
  */
 export const PACKAGE_NAME = '@conduit/skills' as const;
+
+export * from './discovery/discover.js';
+export * from './lazy/catalog.js';

@@ -12,6 +12,8 @@ export * from './registry/registry.js';
 export * from './executor/executor.js';
 export * from './permissions/index.js';
 export * from './builtin/index.js';
+export * from './custom/loader.js';
+export * from './mcp/index.js';
 
 /** Names of the built-in tools available to agent definitions. */
 export const BUILTIN_TOOL_NAMES: readonly string[] = [

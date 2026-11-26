@@ -14,7 +14,6 @@ import type {
   Session,
   SkillMeta,
   Task,
-  Team,
   ToolDefinitionMeta,
   Workspace,
 } from '@conduit/shared';
@@ -116,6 +115,40 @@ export interface ApprovalService {
   execute(input: AgentExecutionInput): Promise<AgentExecutionResult>;
 }
 
+/** Extension surfaces and team orchestration exposed to clients (M6). */
+export interface TeamService {
+  list(): Promise<Array<{ id: string; name: string; managerAgentId: string }>>;
+  get(id: string): Promise<{ id: string; name: string; managerAgentId: string } | undefined>;
+  create(input: {
+    name: string;
+    managerAgentId: string;
+    memberAgentIds: string[];
+  }): Promise<{ id: string; name: string; managerAgentId: string }>;
+  status(id: string): Promise<Array<{ agentId: string; sessionId?: string; taskState?: string }>>;
+  run(id: string, objective: string): Promise<{ taskId: string; status: string }>;
+}
+
+export interface SkillService {
+  summaries(): Promise<Array<{ name: string; description: string }>>;
+  load(name: string): Promise<{ name: string; description: string; body: string }>;
+}
+
+export interface ToolService {
+  list(): Promise<string[]>;
+  loadCustom(agentId?: string): Promise<{ loaded: string[]; errors: string[] }>;
+}
+
+export interface McpService {
+  start(config: {
+    name: string;
+    command: string;
+    args?: string[];
+  }): Promise<{ name: string; status: string }>;
+  status(name: string): Promise<string>;
+  enable(name: string): Promise<boolean>;
+  disable(name: string): Promise<boolean>;
+}
+
 /** Every service group a client may call. */
 export interface ConduitApiServices {
   agents: AgentService;
@@ -123,15 +156,16 @@ export interface ConduitApiServices {
   messages: CrudService<Message, New<Message>>;
   tasks: CrudService<Task, New<Task>>;
   runs: CrudService<Run, New<Run>>;
-  teams: CrudService<Team, New<Team>>;
+  teams: TeamService;
   providers: ProviderRuntimeService;
   models: CrudService<ModelDefinition, ModelRef>;
-  tools: CrudService<ToolDefinition, ToolDefinitionMeta>;
-  skills: CrudService<Skill, SkillMeta>;
+  tools: ToolService;
+  skills: SkillService;
   workspaces: CrudService<Workspace, New<Workspace>>;
   approvals: ApprovalService;
   usage: CrudService<UsageRecord, Omit<UsageRecord, 'id'>>;
   projects: CrudService<Project, New<Project>>;
   artifacts: CrudService<Artifact, New<Artifact>>;
   definitions: CrudService<ProviderDefinition, New<ProviderDefinition>>;
+  mcp: McpService;
 }

@@ -13,3 +13,4 @@ export * from './agents/index.js';
 export * from './engine/index.js';
 export * from './orchestration/index.js';
 export * from './workspaces/index.js';
+export * from './teams/index.js';

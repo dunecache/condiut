@@ -200,3 +200,14 @@ New ADR template: *Context → Decision → Consequences → Status*.
 - Credential vault implementation: OS keychain vs encrypted file with `0600` permissions
   (decided in M2-LA-T2, recorded as an ADR).
 - Desktop shell trade-off (runtime sidecar vs Node reuse) — M8-LB-T1 decision doc.
+
+## 13. Extensibility surfaces (M6)
+
+| Surface | Location | Contract |
+|---|---|---|
+| Custom tools | project `conduit.tools.*` / `tools/` | M3 `ToolDefinition` + Zod input; best-effort loading with events |
+| Skills | global/project `SKILL.md` | descriptions first, body on selection, supporting files relative to skill dir |
+| MCP | stdio servers, tools only | JSON-Schema→Zod bridge into the M3 registry; permission engine applies identically |
+
+Authoring guides live in `docs/extensibility/`. Teams are reusable configurations orchestrated
+through the manager and shared task records (ADR-005); M4's ad-hoc children remain distinct.
