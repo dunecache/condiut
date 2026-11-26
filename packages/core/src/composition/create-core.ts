@@ -17,6 +17,7 @@ import { EngineService } from '../engine/service.js';
 import { ProviderService } from '../providers/service.js';
 import { ProjectService } from '../projects/service.js';
 import { SessionManager } from '../sessions/manager.js';
+import { createWorkspaceRecovery } from '../workspaces/recovery.js';
 
 const migrationsDir = fileURLToPath(new URL('../../../persistence/drizzle', import.meta.url));
 
@@ -69,6 +70,7 @@ export interface ConduitCore {
   readonly providers: ProviderService;
   readonly agents: AgentManager;
   readonly engine: EngineService;
+  readonly workspaces: ReturnType<typeof createWorkspaceRecovery>;
   readonly vault: CredentialVault;
   readonly eventStream: AsyncIterable<CoreEventEnvelope>;
   close(): void;
@@ -105,6 +107,7 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     },
     knownTool: (name) => (BUILTIN_TOOL_NAMES as readonly string[]).includes(name),
   });
+  const workspaces = createWorkspaceRecovery(handle.db);
   const engine = new EngineService({
     db: handle.db,
     events,
@@ -112,6 +115,7 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     sessions,
     providers,
     workspaceRoot: options.workspaceRoot ?? resolveDataLayout(options.dataDir).root,
+    workspaceInfo: (sessionId) => workspaces.info(sessionId),
   });
 
   async function* eventStream(): AsyncIterableIterator<CoreEventEnvelope> {
@@ -134,6 +138,7 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
       get: (id: string) => projects.get(id).catch(() => undefined),
       create: (input: string) => projects.register(input),
       remove: (id: string) => projects.unregister(id),
+      unregister: (id: string) => projects.unregister(id),
     },
     sessions: {
       list: () => sessions.list(),
@@ -165,7 +170,16 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     models: emptyCrud(),
     tools: emptyCrud(),
     skills: emptyCrud(),
-    workspaces: emptyCrud(),
+    workspaces: {
+      list: () => workspaces.registry.list(),
+      get: (id: string) => workspaces.registry.require(id).catch(() => undefined),
+      assign: (input: Parameters<typeof workspaces.registry.assign>[0]) =>
+        workspaces.registry.assign(input),
+      remove: (id: string, discard = false) => workspaces.cleanup(id, discard).then(() => true),
+      info: (sessionId: string) => workspaces.info(sessionId),
+      orphans: (projectId: string) => workspaces.orphans(projectId),
+      conflicts: (projectId: string) => workspaces.conflicts(projectId),
+    },
     approvals: {
       list: () => engine.pendingApprovals(),
       approve: (requestId: string, scope: 'once' | 'always-for-session' = 'once') =>
@@ -187,6 +201,7 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     providers,
     agents,
     engine,
+    workspaces,
     vault,
     eventStream: eventStream(),
     close() {

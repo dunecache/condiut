@@ -81,7 +81,7 @@ Planned event groups on the typed event bus (all payloads Zod-validated):
 | `stream.*` | `text.delta`, `toolcall.delta`, `toolcall.end`, `usage`, `error` | provider runtime | API stream, TUI |
 | `tool.*` | call.started, call.completed, call.failed | tool executor | API stream, TUI, audit |
 | `permission.*` | request.raised, request.resolved | permission engine | approval prompts |
-| `child.*` | spawned, completed, failed | subagent scheduler | parent agent, TUI |
+| `child.*` | `spawned`, `completed`, `failed` (session ID, depth, result/error) | delegation scheduler | parent agent, TUI |
 | `task.*` | assigned, state.changed | task orchestrator | task views |
 | `workspace.*` | created, assigned, conflicted | workspace layer | workspace views |
 | `usage.*` | request.recorded | usage tracker | cost views |
@@ -139,7 +139,7 @@ tools and MCP (M6); the permission/approval engine is reused by M4/M6/M7. The TU
 Cancellation propagates end-to-end via `AbortSignal`; every wait has a timeout. Secrets are
 redacted from all event payloads (M2 redaction tests) before reaching any client.
 
-## 7. Workspace model *(to finalize in M5)*
+## 7. Workspace model *(finalized in M5-J2)*
 
 ```
 repository/
@@ -154,6 +154,18 @@ repository/
 A workspace registry connects project ↔ worktree ↔ branch ↔ agent ↔ session. Read-only agents may
 inspect shared project context without a write-enabled worktree. Cleanup preserves uncommitted
 work. A worktree is **not** a security sandbox — filesystem/process boundaries are separate.
+
+**Shipped in M5:** `packages/workspace/src/worktree` creates deterministic, collision-safe branches
+(`agent/<slug>-<hash>`) under `.agent-workspaces/<name>`, lists/diffs/commits worktrees, and refuses
+dirty cleanup unless explicitly discarded. `packages/core/src/workspaces` persists assignments,
+detects orphans in both directions, computes per-workspace touched files, and flags files touched by
+more than one workspace (conflict detection only — no automatic merge in the MVP). `workspace.info`
+is the agent-visible face of an assignment. Verified against the M5-J1 e2e: two agents editing the
+same file in separate worktrees show only their own diffs.
+
+**Delegation defaults (M4):** max nesting depth 2, child timeout 60 s, per-run token budgets optional.
+Depth and budget violations fail structurally with reasons; cancelling a parent cascades to children
+via `CancelCascade`. Children start with fresh context — no parent transcript is inherited.
 
 ## 8. Security model *(finalized across M2/M3/M5/M8)*
 

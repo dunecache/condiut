@@ -11,3 +11,5 @@ export * from './composition/create-core.js';
 export * from './providers/index.js';
 export * from './agents/index.js';
 export * from './engine/index.js';
+export * from './orchestration/index.js';
+export * from './workspaces/index.js';

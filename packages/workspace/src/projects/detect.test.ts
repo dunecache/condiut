@@ -30,3 +30,12 @@ describe('project detection', () => {
     expect(() => detectGitProject(dir)).toThrow();
   });
 });
+
+describe('project registry hardening', () => {
+  it('rejects bare repositories with a typed error', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'conduit-bare-'));
+    dirs.push(dir);
+    execFileSync('git', ['init', '-q', '--bare', dir]);
+    expect(() => detectGitProject(dir)).toThrow();
+  });
+});

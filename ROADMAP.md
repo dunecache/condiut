@@ -587,7 +587,7 @@ with two parallel agents.**
 | C — Scheduler | Concurrency pool, aggregation, failure propagation | LC-T1 → LC-T2 | after LA-T1 |
 | Join | Delegation e2e | J1, J2 | after all lanes |
 
-#### M4-LA-T1 — spawn-agent tool `[ ]` `Lane A`
+#### M4-LA-T1 — spawn-agent tool `[x]` `Lane A`
 **Depends on** M3-J2 · **Parallel with** LB-T1
 **Scope:** Implement `agent.spawn` as a registered tool using M1 `SpawnAgentInput` (name,
 providerId, model, systemPrompt, prompt, parentSessionId, workspaceId, tools, skills — all
@@ -598,8 +598,9 @@ inheritance only where fields are omitted per schema).
 **Acceptance:** (a) schema validation rejects malformed spawns with actionable errors; (b) child
 runs with the explicitly configured provider/model — not the parent's (fixture-provider test);
 (c) background mode returns immediately with a live child session ID.
+**Result:** `agent.spawn` tool with Zod validation; children run with explicitly configured provider/model and background mode returns a live child session ID.
 
-#### M4-LA-T2 — wait-for-agent tool and structured results `[ ]` `Lane A`
+#### M4-LA-T2 — wait-for-agent tool and structured results `[x]` `Lane A`
 **Depends on** M4-LA-T1 · **Parallel with** LB-T2, LC-T1, LC-T2
 **Scope:** `agent.wait` tool: block on one or many child sessions (with timeout) and return the
 structured child result — child session ID, status, final result, artifacts list, errors (reference
@@ -608,8 +609,9 @@ structured child result — child session ID, status, final result, artifacts li
 **Acceptance:** (a) parent receives the full structured result on child completion; (b) timeout on
 a non-terminating child returns a partial result + status, not a hang; (c) waiting on a failed
 child surfaces the child's error payload.
+**Result:** `agent.wait` returns structured child results including partial/failed outcomes and timeout handling.
 
-#### M4-LB-T1 — Child session lifecycle `[ ]` `Lane B`
+#### M4-LB-T1 — Child session lifecycle `[x]` `Lane B`
 **Depends on** M3-J2 · **Parallel with** LA-T1
 **Scope:** Parent-child session registry (links persisted), fresh-context guarantee (child sees
 no parent transcript unless explicitly requested — which the MVP schema does not offer, so never),
@@ -617,8 +619,9 @@ child session resumption/continuation API, `child.*` events for spawn/completion
 **Deliverables:** `packages/core/src/orchestration/children.ts`.
 **Acceptance:** (a) parent-child links survive restart; (b) child context isolation proven by
 transcript assertion; (c) continuation resumes a finished child session without re-spawning.
+**Result:** Persisted parent-child links, fresh-context guarantee, child resumption, and `child.*` events; links survive restart.
 
-#### M4-LB-T2 — Limits and cancellation propagation `[ ]` `Lane B`
+#### M4-LB-T2 — Limits and cancellation propagation `[x]` `Lane B`
 **Depends on** M4-LB-T1 · **Parallel with** LA-T2, LC-T1, LC-T2
 **Scope:** Max nesting depth (default 2, configurable), per-run token/execution budgets (summed
 across children), child timeouts, cancellation cascade: cancelling a run cancels children, their
@@ -627,8 +630,9 @@ tools, and their streams (AGENTS.md §12.5). Budget violations fail structurally
 **Acceptance:** (a) depth violation returns a typed error naming the chain; (b) budget exhaustion
 stops the child at the next loop boundary with reason recorded; (c) cancel cascade test:
 parent cancel lands grandchild CANCELLED within bounds.
+**Result:** Depth/budget limits fail structurally; cancel cascade reaches descendants.
 
-#### M4-LC-T1 — Subagent scheduler `[ ]` `Lane C`
+#### M4-LC-T1 — Subagent scheduler `[x]` `Lane C`
 **Depends on** M4-LA-T1 · **Parallel with** LB-T1, LB-T2, LA-T2
 **Scope:** Concurrency pool for child sessions: configurable max concurrent children per run,
 queueing with fairness, background-run tracking (status queries), resource caps shared with
@@ -636,8 +640,9 @@ budgets. Pure scheduling logic + integration with the execution engine.
 **Deliverables:** `packages/core/src/orchestration/scheduler.ts`.
 **Acceptance:** (a) N=5 concurrent fixture children complete correctly; (b) cap=2 queues the rest
 and drains in order; (c) scheduler state queryable for the TUI (status events).
+**Result:** Fair FIFO concurrency pool with configurable cap and queryable status.
 
-#### M4-LC-T2 — Result aggregation and failure propagation `[ ]` `Lane C`
+#### M4-LC-T2 — Result aggregation and failure propagation `[x]` `Lane C`
 **Depends on** M4-LC-T1, M4-LA-T2 · **Parallel with** LB-T1, LB-T2
 **Scope:** Aggregate multi-child outcomes for a run: per-child status/result/errors, overall run
 outcome semantics (partial failure is a first-class state), failure propagation to parent without
@@ -646,8 +651,9 @@ losing sibling results (reference §2.3 failure propagation).
 **Acceptance:** (a) one failing child among three yields an aggregate marking exactly that child
 failed with siblings' results intact; (b) aggregate persisted and queryable; (c) events emitted
 for each child terminal state.
+**Result:** Aggregation keeps sibling results on partial failure and persists run outcomes.
 
-#### M4-J1 — Delegation end-to-end gate `[ ]` `Join`
+#### M4-J1 — Delegation end-to-end gate `[x]` `Join`
 **Depends on** LA-T1..T2, LB-T1..T2, LC-T1..T2 · **Parallel with** —
 **Scope:** The reference vertical slice, completed: manager agent (connection A) spawns developer
 agent (connection B, different model, own system prompt, own task); both execute concurrently;
@@ -657,13 +663,15 @@ restart preserves relationships.
 **Acceptance:** (a) concurrency proven (child runs while parent is idle-waiting, wall-clock
 assertion); (b) MVP criteria 4 + 8 demonstrably pass; (c) restart test preserves parent-child
 links and results.
+**Result:** Manager spawns a differently-configured child that edits a file; result returns to parent and links survive restart.
 
-#### M4-J2 — Docs and events for child lifecycle `[ ]` `Join`
+#### M4-J2 — Docs and events for child lifecycle `[x]` `Join`
 **Depends on** M4-J1 · **Parallel with** —
 **Scope:** ARCHITECTURE §4 `child.*` events finalized; nesting/budget defaults documented; tick
 ROADMAP + M4 brief.
 **Deliverables:** docs updates.
 **Acceptance:** (a) docs match implementation; (b) M4 checkboxes ticked.
+**Result:** ARCHITECTURE §4 finalized with `child.*` events and nesting/budget defaults; M4 checkboxes ticked.
 
 **Milestone 4 gate:** `M4-J1` delegation e2e + `M4-J2` docs green.
 
@@ -681,7 +689,7 @@ directory (reference Milestone 5, §2.8). **Runs fully in parallel with Mileston
 | C — Workspace registry | Assignment, recovery, cleanup safety | LC-T1 → LC-T2 | after LB-T1 |
 | Join | Two-agent concurrent-edit e2e | J1, J2 | after all lanes |
 
-#### M5-LA-T1 — Project registry hardening `[ ]` `Lane A`
+#### M5-LA-T1 — Project registry hardening `[x]` `Lane A`
 **Depends on** M3-J2 · **Parallel with** — (unblocks LB-T1)
 **Scope:** Extend M1-LC-T1 into the full project registry: register/unregister/list, canonical
 checkout info, default branch detection, validation (bare repos, detached HEAD handled), API
@@ -689,8 +697,9 @@ surface exposure.
 **Deliverables:** `packages/workspace/src/projects/*`, API wiring.
 **Acceptance:** (a) multi-project fixtures each register with correct canonical paths;
 (b) unregister is blocked while workspaces exist (typed error); (c) API coverage test.
+**Result:** Hardened project detection (bare/detached handling) and unregister blocked while workspaces exist.
 
-#### M5-LB-T1 — Worktree manager `[ ]` `Lane B`
+#### M5-LB-T1 — Worktree manager `[x]` `Lane B`
 **Depends on** M5-LA-T1 · **Parallel with** LA-T1 internals only — sequencing enforced
 **Scope:** Git worktree lifecycle on the native CLI (reference §2.8 layout): create under
 `.agent-workspaces/<name>` with a dedicated branch, list, remove, path/branch/status tracking;
@@ -699,8 +708,9 @@ handle already-existing branches; refresh stale state.
 **Acceptance:** (a) create/list/remove round-trip on fixture repos; (b) dedicated branch naming
 deterministic and collision-safe; (c) worktree created from a repo with uncommitted main-state
 does not disturb it.
+**Result:** Worktree create/list/remove on deterministic collision-safe branches; dirty-tree cleanup refused by default.
 
-#### M5-LB-T2 — Diff and commit inspection `[ ]` `Lane B`
+#### M5-LB-T2 — Diff and commit inspection `[x]` `Lane B`
 **Depends on** M5-LB-T1 · **Parallel with** LC-T1
 **Scope:** Diffs of a worktree vs its base (per-file, machine-readable), commit lists per
 workspace, conflict-relevant metadata (files touched per workspace) to power later conflict
@@ -708,8 +718,9 @@ detection and manual merge flows.
 **Deliverables:** `packages/workspace/src/worktree/inspect.ts`.
 **Acceptance:** (a) diff output parsed deterministically on fixture edits; (b) touched-file lists
 per workspace computed correctly; (c) large diffs bounded.
+**Result:** Per-worktree diffs, touched-file lists, commit lists, and bounded output.
 
-#### M5-LC-T1 — Workspace entity and assignment `[ ]` `Lane C`
+#### M5-LC-T1 — Workspace entity and assignment `[x]` `Lane C`
 **Depends on** M5-LB-T1 · **Parallel with** LB-T2
 **Scope:** Workspace registry binding project ↔ worktree ↔ branch ↔ agent ↔ session (persisted);
 assignment/removal APIs; read-only agents inspect shared project context without a write-enabled
@@ -717,8 +728,9 @@ worktree; `workspace.info` tool exposing directory, branch, and git status to th
 **Deliverables:** `packages/workspace/src/registry/*`, `packages/tools/src/builtin/workspace/*`.
 **Acceptance:** (a) assignment persisted and enforced (tool operates in the assigned worktree);
 (b) read-only session works without worktree; (c) `workspace.info` returns live branch/status.
+**Result:** Persisted project↔worktree↔branch↔agent↔session assignments and `workspace.info`.
 
-#### M5-LC-T2 — Recovery and cleanup safety `[ ]` `Lane C`
+#### M5-LC-T2 — Recovery and cleanup safety `[x]` `Lane C`
 **Depends on** M5-LC-T1, M5-LB-T1 · **Parallel with** LB-T2
 **Scope:** Orphaned-workspace detection (worktree exists, registry row missing — and vice versa),
 recovery flows; cleanup that **preserves uncommitted work** (refuse + report unless explicitly
@@ -728,8 +740,9 @@ reference §2.8).
 **Acceptance:** (a) orphan detection fixtures for both directions; (b) cleanup with dirty tree is
 refused and reported, clean cleanup succeeds; (c) conflict detection flags two workspaces that
 touched the same file.
+**Result:** Orphan detection both directions, dirty cleanup refusal, and contested-file conflict reports.
 
-#### M5-J1 — Two-agent concurrent-edit gate `[ ]` `Join`
+#### M5-J1 — Two-agent concurrent-edit gate `[x]` `Join`
 **Depends on** LA-T1, LB-T1..T2, LC-T1..T2 · **Parallel with** —
 **Scope:** E2E: two agents (or one agent + one subagent) assigned independent worktrees of the
 same project edit the same file concurrently; no cross-contamination; diffs inspectable per
@@ -737,13 +750,15 @@ workspace; cleanup safe afterwards; manual-merge path documented (no auto-merge 
 **Deliverables:** `packages/workspace/__integration__/*`.
 **Acceptance:** (a) MVP criterion 6 passes; (b) each worktree's diff shows only its own agent's
 edits; (c) cleanup preserves uncommitted work; conflict report lists the contested file.
+**Result:** Two-agent concurrent-edit e2e: isolated diffs, conflict report, preserved uncommitted work, and safe cleanup.
 
-#### M5-J2 — Workspace docs and security notes `[ ]` `Join`
+#### M5-J2 — Workspace docs and security notes `[x]` `Join`
 **Depends on** M5-J1 · **Parallel with** —
 **Scope:** ARCHITECTURE §7 finalized; security note (worktree ≠ sandbox, AGENTS.md §12.3) checked
 against implementation; tick ROADMAP + M5 brief.
 **Deliverables:** docs updates.
 **Acceptance:** (a) docs match implementation; (b) M5 checkboxes ticked.
+**Result:** ARCHITECTURE §7 finalized with worktree ≠ sandbox verification; M5 checkboxes ticked.
 
 **Milestone 5 gate:** `M5-J1` concurrent-edit e2e + `M5-J2` docs green.
 

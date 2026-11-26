@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { NotFoundError } from '@conduit/shared';
+import { NotFoundError, ValidationError } from '@conduit/shared';
 
 /** Detected Git project facts (no worktree logic — that is M5). */
 export interface DetectedProject {
@@ -24,17 +24,23 @@ export function detectGitProject(inputPath: string): DetectedProject {
     throw new NotFoundError('path is not a directory', { details: { path } });
   }
   try {
+    const bare = git(path, 'rev-parse', '--is-bare-repository').trim() === 'true';
+    if (bare)
+      throw new ValidationError('bare repositories cannot be registered as projects', {
+        details: { path },
+      });
     const root = git(path, 'rev-parse', '--show-toplevel');
     // symbolic-ref works on an empty repo with no commits; rev-parse handles detached HEAD.
-    const defaultBranch = (() => {
-      try {
-        return git(root, 'symbolic-ref', '--short', 'HEAD');
-      } catch {
-        return git(root, 'rev-parse', '--abbrev-ref', 'HEAD');
-      }
-    })();
+    let defaultBranch: string;
+    try {
+      defaultBranch = git(root, 'symbolic-ref', '--short', 'HEAD');
+    } catch {
+      const head = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+      defaultBranch = head === 'HEAD' ? 'detached' : head;
+    }
     return { path: root, name: basename(root), defaultBranch };
   } catch (error) {
+    if (error instanceof ValidationError) throw error;
     throw new NotFoundError('path is not a Git repository', {
       cause: error,
       details: { path },

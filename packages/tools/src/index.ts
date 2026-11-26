@@ -19,4 +19,6 @@ export const BUILTIN_TOOL_NAMES: readonly string[] = [
   ...terminalTools,
   ...gitTools,
   ...searchTools,
-].map((tool) => tool.name);
+]
+  .map((tool) => tool.name)
+  .concat(['agent.spawn', 'agent.wait', 'workspace.info']);

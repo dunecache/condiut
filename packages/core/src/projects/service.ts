@@ -1,7 +1,9 @@
-import { createId, NotFoundError, type Project } from '@conduit/shared';
+import { createId, NotFoundError, ValidationError, type Project } from '@conduit/shared';
 import {
   createProjectsRepository,
+  createWorkspacesRepository,
   projects as projectsTable,
+  workspaces as workspacesTable,
   type ConduitDatabase,
 } from '@conduit/persistence';
 import { detectGitProject } from '@conduit/workspace';
@@ -9,9 +11,11 @@ import { detectGitProject } from '@conduit/workspace';
 /** Project registration backed by the persistence layer. No worktree logic (M5). */
 export class ProjectService {
   private readonly repo: ReturnType<typeof createProjectsRepository>;
+  private readonly workspaces: ReturnType<typeof createWorkspacesRepository>;
 
   constructor(private readonly db: ConduitDatabase) {
     this.repo = createProjectsRepository(db);
+    this.workspaces = createWorkspacesRepository(db);
   }
 
   /** Detect and register (or idempotently update) a project from a path. */
@@ -40,6 +44,12 @@ export class ProjectService {
   }
 
   async unregister(id: string): Promise<boolean> {
+    const active = await this.workspaces.listBy(workspacesTable.projectId, id, { limit: 1 });
+    if (active.length > 0) {
+      throw new ValidationError('cannot unregister a project with active workspaces', {
+        details: { id },
+      });
+    }
     return this.repo.remove(id);
   }
 

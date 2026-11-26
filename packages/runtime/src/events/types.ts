@@ -25,6 +25,9 @@ export interface ConduitEventMap {
   'tool.call.failed': { runId: string; tool: string; error: SerializedError };
   'permission.request.raised': { requestId: string; sessionId: string; tool: string };
   'permission.request.resolved': { requestId: string; decision: 'approved' | 'denied' };
+  'child.spawned': { parentSessionId: string; childSessionId: string; depth: number };
+  'child.completed': { childSessionId: string; result: string };
+  'child.failed': { childSessionId: string; error: SerializedError };
 }
 
 export type EventTypeOf<M> = Extract<keyof M, string>;

@@ -14,3 +14,5 @@ export * from './tool-executions.js';
 export * from './usage-records.js';
 export * from './approvals.js';
 export * from './artifacts.js';
+export * from './agent-children.js';
+export * from './child-aggregates.js';

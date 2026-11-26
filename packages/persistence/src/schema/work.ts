@@ -1,4 +1,4 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { projects } from './core.js';
 
 const stamps = {
@@ -29,5 +29,8 @@ export const workspaces = sqliteTable('workspaces', {
     .references(() => projects.id),
   path: text('path').notNull(),
   branch: text('branch').notNull(),
+  agentId: text('agent_id'),
+  sessionId: text('session_id'),
+  readOnly: integer('read_only', { mode: 'boolean' }).notNull().default(false),
   ...stamps,
 });

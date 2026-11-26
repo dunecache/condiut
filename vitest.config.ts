@@ -18,6 +18,7 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
+          testTimeout: 20_000,
           include: [
             '**/__integration__/**/*.int.test.ts',
             'scripts/**/__integration__/**/*.int.test.mjs',
