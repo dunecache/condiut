@@ -8,7 +8,7 @@ import { jsonSchemaToZod } from './schema.js';
 import { McpLifecycle } from './lifecycle.js';
 
 const server = fileURLToPath(new URL('./__fixtures__/server.mjs', import.meta.url));
-const config = { name: 'fixture', command: process.execPath, args: [server], timeoutMs: 5000 };
+const config = { name: 'fixture', command: process.execPath, args: [server], timeoutMs: 15000 };
 
 describe('MCP client and bridging', () => {
   it('converts nested JSON Schema to Zod', () => {

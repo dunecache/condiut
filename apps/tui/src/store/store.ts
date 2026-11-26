@@ -2,16 +2,21 @@ import type { ConduitApi, ConduitEventEnvelope } from '@conduit/api';
 import {
   initialState,
   projectEvent,
+  type Overlay,
+  type RailMode,
   type ScreenId,
   type Settings,
   type TuiState,
 } from './state.js';
 
-/** Store lives outside React; notifications are batched to one per microtask. */
+/** Store lives outside React: idempotent by event id, ordered by sequence, batched notifications. */
 export class TuiStore {
   private state: TuiState;
   private readonly listeners = new Set<() => void>();
-  private readonly seen = new WeakSet<object>();
+  private readonly seenIds = new Set<string>();
+  private readonly seenObjects = new WeakSet<object>();
+  private readonly perRunSequence = new Map<string, number>();
+  private lastGlobalSequence = 0;
   private flushScheduled = false;
   private abort?: AbortController;
   private api?: ConduitApi;
@@ -35,54 +40,86 @@ export class TuiStore {
   }
 
   consume(event: ConduitEventEnvelope): void {
-    if (this.seen.has(event)) return;
-    this.seen.add(event);
+    if (event.id !== undefined) {
+      if (this.seenIds.has(event.id)) return;
+      this.seenIds.add(event.id);
+    } else if (this.seenObjects.has(event)) {
+      return;
+    } else {
+      this.seenObjects.add(event);
+    }
+    if (event.sequence !== undefined && event.sequence < this.lastGlobalSequence) return;
+    if (event.sequence !== undefined) this.lastGlobalSequence = event.sequence;
+    const runId = (event.payload as { runId?: string } | null)?.runId;
+    if (event.sequence !== undefined && runId !== undefined) {
+      const last = this.perRunSequence.get(runId) ?? 0;
+      if (event.sequence < last) return;
+      this.perRunSequence.set(runId, event.sequence);
+    }
     this.state = projectEvent(this.state, event);
     this.scheduleFlush();
   }
 
   setScreen(screen: ScreenId): void {
-    this.state = { ...this.state, screen };
-    this.scheduleFlush();
+    this.patch({ screen, overlay: null });
   }
 
-  updateSettings(patch: Partial<Settings>): void {
-    this.state = { ...this.state, settings: { ...this.state.settings, ...patch } };
-    this.scheduleFlush();
+  toggleRail(): void {
+    this.patch({ railVisible: !this.state.railVisible });
   }
 
-  setData(screen: string, rows: unknown[]): void {
-    this.state = { ...this.state, data: { ...this.state.data, [screen]: rows } };
-    this.scheduleFlush();
+  setRailMode(mode: RailMode): void {
+    this.patch({ railMode: mode, railVisible: true });
   }
 
-  dismissToast(id: string): void {
-    this.state = { ...this.state, toasts: this.state.toasts.filter((toast) => toast.id !== id) };
-    this.scheduleFlush();
+  setOverlay(overlay: Overlay): void {
+    this.patch({ overlay });
   }
 
-  async resolveApproval(id: string, decision: 'approved' | 'denied'): Promise<void> {
-    if (this.api === undefined) return;
-    if (decision === 'approved') await this.api.services.approvals.approve(id);
-    else await this.api.services.approvals.deny(id);
+  setTaskSubTab(tab: TuiState['taskSubTab']): void {
+    this.patch({ taskSubTab: tab });
+  }
+
+  setSettingsSubTab(tab: TuiState['settingsSubTab']): void {
+    this.patch({ settingsSubTab: tab });
   }
 
   setPromptFocus(focused: boolean): void {
-    this.state = { ...this.state, promptFocus: focused };
-    this.scheduleFlush();
+    this.patch({ promptFocus: focused });
   }
 
   setPrompt(prompt: string): void {
-    this.state = { ...this.state, prompt };
-    this.scheduleFlush();
+    this.patch({ prompt });
   }
 
   selectAgent(id: string): void {
-    this.state = { ...this.state, selectedAgentId: id };
-    this.scheduleFlush();
+    this.patch({ selectedAgentId: id });
   }
 
-  /** Hydrate sidebar data from the API on startup. */
+  selectConnection(id: string, modelId?: string): void {
+    this.patch({ selectedConnectionId: id, ...(modelId !== undefined ? { modelId } : {}) });
+  }
+
+  setDiff(text: string): void {
+    this.patch({ diffText: text, overlay: 'diff' });
+  }
+
+  focusSession(id: string): void {
+    this.patch({ focusedSessionId: id });
+  }
+
+  focusChild(id?: string): void {
+    this.patch({ focusedChildId: id });
+  }
+
+  updateSettings(patch: Partial<Settings>): void {
+    this.patch({ settings: { ...this.state.settings, ...patch } });
+  }
+
+  setData(screen: string, rows: unknown[]): void {
+    this.patch({ data: { ...this.state.data, [screen]: rows } });
+  }
+
   async loadInitial(): Promise<void> {
     if (this.api === undefined) return;
     const services = this.api.services;
@@ -93,25 +130,33 @@ export class TuiStore {
       services.projects.list(),
       services.workspaces.list(),
     ]);
-    this.setData('agents', agents);
-    this.setData('sessions', sessions);
-    this.setData('providers', providers);
-    this.setData('projects', projects);
-    this.setData('workspaces', workspaces);
-    if (this.state.selectedAgentId === undefined && agents.length > 0) {
-      this.selectAgent((agents[0] as { id: string }).id);
-    }
+    this.patch({
+      data: {
+        ...this.state.data,
+        agents,
+        sessions,
+        connections: providers,
+        projects,
+        workspaces,
+      },
+      ...(this.state.selectedAgentId === undefined && agents.length > 0
+        ? { selectedAgentId: (agents[0] as { id: string }).id }
+        : {}),
+      ...(this.state.selectedConnectionId === undefined && providers.length > 0
+        ? { selectedConnectionId: (providers[0] as { id: string }).id }
+        : {}),
+    });
   }
 
-  /** Send a prompt through the API; streamed events will project into the store. */
+  /** No optimistic state: only events update the run state and approval status. */
   async runPrompt(prompt: string): Promise<void> {
     if (this.api === undefined || this.state.selectedAgentId === undefined) return;
-    const controller = this.startRun();
+    this.abort = new AbortController();
     try {
       await this.api.services.approvals.execute({
         agentId: this.state.selectedAgentId,
         prompt,
-        signal: controller.signal,
+        signal: this.abort.signal,
       });
     } catch (error) {
       this.consume({
@@ -119,21 +164,28 @@ export class TuiStore {
         payload: { message: error instanceof Error ? error.message : 'run failed' },
         timestamp: new Date().toISOString(),
       });
-    } finally {
-      this.setPrompt('');
     }
-  }
-
-  startRun(): AbortController {
-    this.abort = new AbortController();
-    this.state = { ...this.state, runState: 'RUNNING' };
-    this.scheduleFlush();
-    return this.abort;
   }
 
   cancelRun(): void {
     this.abort?.abort();
-    this.state = { ...this.state, runState: 'CANCELLED' };
+  }
+
+  async resolveApproval(id: string, decision: 'approved' | 'denied'): Promise<void> {
+    if (this.api === undefined) return;
+    if (decision === 'approved') {
+      const approval = this.state.approvals.find((item) => item.id === id);
+      await this.api.services.approvals.approve(
+        id,
+        (approval?.scope ?? 'once') as 'once' | 'always-for-session',
+      );
+    } else {
+      await this.api.services.approvals.deny(id);
+    }
+  }
+
+  private patch(partial: Partial<TuiState>): void {
+    this.state = { ...this.state, ...partial };
     this.scheduleFlush();
   }
 

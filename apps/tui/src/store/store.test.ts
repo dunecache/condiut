@@ -18,8 +18,8 @@ describe('TUI store projection', () => {
     const delta = event('stream.text.delta', { text: 'hello' });
     store.consume(delta);
     store.consume(delta);
-    expect(store.getSnapshot().messages).toHaveLength(1);
-    expect(store.getSnapshot().messages[0]?.content).toBe('hello');
+    expect(store.getSnapshot().rows).toHaveLength(1);
+    expect(store.getSnapshot().rows[0]?.text).toBe('hello');
   });
 
   it('batches notifications into one render per microtask burst', async () => {
@@ -38,7 +38,11 @@ describe('TUI store projection', () => {
     store.consume(event('stream.error', { error: { message: 'provider failed' } }));
     await Promise.resolve();
     expect(store.getSnapshot().runState).toBe('WAITING_FOR_APPROVAL');
-    expect(store.getSnapshot().toasts[0]?.message).toBe('provider failed');
+    expect(
+      store
+        .getSnapshot()
+        .rows.some((row) => row.kind === 'error' && row.text === 'provider failed'),
+    ).toBe(true);
   });
 });
 

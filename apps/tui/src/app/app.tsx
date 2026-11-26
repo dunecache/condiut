@@ -1,196 +1,112 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useReducer } from 'react';
 import type * as React from 'react';
 import { Box, Text, useApp, useInput, useStdout } from 'ink';
 import type { TuiStore } from '../store/store.js';
-import { screenLabel, nextScreen } from './router.js';
-import { WorkspaceScreen } from '../screens/workspace/workspace-screen.js';
-import { ManagementScreen } from '../screens/management-screen.js';
-import { SettingsScreen } from '../screens/settings/settings-screen.js';
-import { Toasts } from '../toasts/toasts.js';
-import { CommandPalette } from '../palette/command-palette.js';
-import { assertNoShortcutConflicts, type Command } from '../palette/palette.js';
 import { SCREENS } from '../store/state.js';
+import { ChatScreen } from '../screens/chat/chat-screen.js';
+import { SessionsScreen } from '../screens/sessions/sessions-screen.js';
+import { TasksScreen } from '../screens/tasks/tasks-screen.js';
+import { WorkspacesScreen } from '../screens/workspaces/workspaces-screen.js';
+import { SettingsScreen } from '../screens/settings/settings-screen.js';
+import { StatusLine } from '../components/status-line.js';
+import { matchKey } from '../commands/keymap.js';
+import { CommandPalette } from '../overlays/command-palette.js';
+import { ModelPicker } from '../overlays/model-picker.js';
+import { SessionPicker } from '../overlays/session-picker.js';
+import { Help } from '../overlays/help.js';
+import { DiffViewer } from '../overlays/diff-viewer.js';
+import { theme } from '../theme/tokens.js';
 
 export function App({ store }: { store: TuiStore }): React.JSX.Element {
-  const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const state = store.getSnapshot();
   const { exit } = useApp();
   const { stdout } = useStdout();
   const terminal = stdout as NodeJS.WriteStream & { columns?: number; rows?: number };
   const width = terminal.columns ?? 80;
   const height = terminal.rows ?? 24;
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
 
+  // Re-render on every store notification while keeping React out of runtime state.
+  const [, force] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => store.subscribe(force), [store]);
   useEffect(() => {
     void store.loadInitial();
   }, [store]);
 
-  const commands = useMemo<Command[]>(
-    () => [
-      {
-        id: 'palette',
-        label: 'Open command palette',
-        key: 'ctrl+p',
-        run: () => setPaletteOpen(true),
-      },
-      { id: 'help', label: 'Toggle help', key: '?', run: () => setHelpOpen((open) => !open) },
-      {
-        id: 'next',
-        label: 'Next screen',
-        key: 'tab',
-        run: () => store.setScreen(nextScreen(state.screen, 1)),
-      },
-      {
-        id: 'prev',
-        label: 'Previous screen',
-        key: 'shift+tab',
-        run: () => store.setScreen(nextScreen(state.screen, -1)),
-      },
-      { id: 'quit', label: 'Quit', key: 'q', run: () => exit() },
-      {
-        id: 'approve',
-        label: 'Approve pending request',
-        key: 'a',
-        run: () => {
-          const pending = state.approvals.find((item) => item.status === 'pending');
-          if (pending !== undefined) void store.resolveApproval(pending.id, 'approved');
-        },
-      },
-      {
-        id: 'deny',
-        label: 'Deny pending request',
-        key: 'd',
-        run: () => {
-          const pending = state.approvals.find((item) => item.status === 'pending');
-          if (pending !== undefined) void store.resolveApproval(pending.id, 'denied');
-        },
-      },
-      { id: 'cancel', label: 'Cancel current run', key: 'c', run: () => store.cancelRun() },
-    ],
-    [store, state.screen, state.approvals, exit],
-  );
-
-  assertNoShortcutConflicts(commands);
-
   useInput((input, key) => {
-    if (paletteOpen || helpOpen || state.promptFocus) return;
-    const command = commands.find((candidate) => {
-      if (candidate.key === 'ctrl+p') return key.ctrl && input === 'p';
-      if (candidate.key === 'tab') return key.tab;
-      if (candidate.key === 'shift+tab') return key.shift && key.tab;
-      return !key.ctrl && !key.shift && input === candidate.key;
+    if (state.overlay !== null) {
+      if (input === '\u001b' || key.escape) {
+        store.setOverlay(null);
+        return;
+      }
+      return;
+    }
+    if (state.promptFocus) return;
+    if (key.ctrl && input === 'c') {
+      exit();
+      return;
+    }
+    if (input === 'q') {
+      exit();
+      return;
+    }
+    const command = matchKey({
+      input,
+      ctrl: key.ctrl,
+      shift: key.shift,
+      tab: key.tab,
+      escape: key.escape,
     });
-    command?.run();
+    if (command?.id === 'esc') return; // overlay/close handled by overlays
+    command?.run({ store });
   });
 
-  const sidebarVisible = width >= 90;
-  const contextVisible = width >= 120;
-  const pending = state.approvals.filter((item) => item.status === 'pending').length;
-  const sessions = (state.data['sessions'] ?? []) as Array<{ id: string; label?: string }>;
-  const agents = (state.data['agents'] ?? []) as Array<{ id: string; name: string }>;
+  const overlay =
+    state.overlay === 'palette' ? (
+      <CommandPalette store={store} />
+    ) : state.overlay === 'model' ? (
+      <ModelPicker state={state} store={store} />
+    ) : state.overlay === 'session' ? (
+      <SessionPicker state={state} store={store} />
+    ) : state.overlay === 'help' ? (
+      <Help />
+    ) : state.overlay === 'diff' ? (
+      <DiffViewer text={state.diffText ?? ''} />
+    ) : null;
 
   return (
     <Box flexDirection="column" width={width} height={height}>
-      <Box borderStyle="round" borderColor="cyan" paddingX={1}>
-        <Text bold color="cyan">
-          conduit
+      <Box justifyContent="space-between">
+        <Text color={theme.accent}>◈ conduit</Text>
+        <Text color={theme.muted}>
+          {SCREENS.map((screen) => (screen === state.screen ? `[${screen}]` : screen)).join('  ')}
         </Text>
-        <Text> </Text>
-        <Text>
-          {SCREENS.map((screen) => (screen === state.screen ? `[${screen}]` : screen)).join(' ')}
-        </Text>
-        <Text> </Text>
-        <Text dimColor>{`run=${state.runState} approvals=${pending}`}</Text>
+        <Text
+          color={theme.muted}
+        >{`${state.children.filter((child) => child.state === 'running').length} agents`}</Text>
       </Box>
-
-      <Box flexDirection="row" flexGrow={1}>
-        {sidebarVisible ? (
-          <Box
-            width={26}
-            flexDirection="column"
-            borderStyle="round"
-            borderColor="gray"
-            paddingX={1}
-          >
-            <Text bold>SESSIONS</Text>
-            {sessions.slice(-8).map((session) => (
-              <Text
-                key={session.id}
-                dimColor
-              >{`- ${session.label ?? session.id.slice(0, 14)}`}</Text>
-            ))}
-            {sessions.length === 0 ? <Text dimColor>none yet</Text> : null}
-            <Text bold>AGENTS</Text>
-            {agents.slice(0, 8).map((agent) => (
-              <Text key={agent.id} color={state.selectedAgentId === agent.id ? 'cyan' : undefined}>
-                {state.selectedAgentId === agent.id ? `> ${agent.name}` : `  ${agent.name}`}
-              </Text>
-            ))}
-            {agents.length === 0 ? <Text dimColor>no agents configured</Text> : null}
-          </Box>
-        ) : null}
-
-        <Box
-          flexGrow={1}
-          flexDirection="column"
-          borderStyle="round"
-          borderColor="gray"
-          paddingX={1}
-        >
-          {paletteOpen ? (
-            <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
-          ) : helpOpen ? (
-            <Box flexDirection="column" borderStyle="round" borderColor="cyan">
-              <Text bold>Shortcuts</Text>
-              {commands.map((command) => (
-                <Text key={command.id}>{`${command.key ?? ''}  ${command.label}`}</Text>
-              ))}
-            </Box>
+      {overlay !== null ? (
+        <Box flexGrow={1} justifyContent="center" alignItems="center">
+          {overlay}
+        </Box>
+      ) : (
+        <Box flexGrow={1} flexDirection="column">
+          {state.screen === 'chat' ? (
+            <ChatScreen state={state} store={store} />
+          ) : state.screen === 'sessions' ? (
+            <SessionsScreen state={state} store={store} />
+          ) : state.screen === 'tasks' ? (
+            <TasksScreen state={state} store={store} />
+          ) : state.screen === 'workspaces' ? (
+            <WorkspacesScreen state={state} store={store} />
           ) : (
-            <>
-              <Text bold>{screenLabel(state.screen)}</Text>
-              {state.screen === 'workspace' ? (
-                <WorkspaceScreen state={state} store={store} />
-              ) : state.screen === 'settings' ? (
-                <SettingsScreen state={state} store={store} />
-              ) : (
-                <ManagementScreen screen={state.screen} state={state} />
-              )}
-            </>
+            <SettingsScreen state={state} store={store} />
           )}
         </Box>
-
-        {contextVisible ? (
-          <Box
-            width={30}
-            flexDirection="column"
-            borderStyle="round"
-            borderColor="gray"
-            paddingX={1}
-          >
-            <Text bold>CONTEXT</Text>
-            <Text>{`run: ${state.runState}`}</Text>
-            <Text>{`tokens: ${state.usage.inputTokens}/${state.usage.outputTokens}`}</Text>
-            <Text>{`requests: ${state.usage.requests}`}</Text>
-            <Text>{`approvals: ${pending}`}</Text>
-            <Text bold>TOOLS</Text>
-            {state.tools.slice(-5).map((tool) => (
-              <Text key={tool.id} dimColor>{`- ${tool.tool}`}</Text>
-            ))}
-            {state.tools.length === 0 ? <Text dimColor>none</Text> : null}
-            <Toasts state={state} />
-          </Box>
-        ) : null}
+      )}
+      <Box borderTop borderColor={theme.border}>
+        <StatusLine state={state} />
       </Box>
-
-      <Box borderStyle="round" borderColor="gray" paddingX={1}>
-        <Text dimColor>
-          {
-            'tab screens · ctrl+p commands · ? help · i prompt · x tool · a/d approve · c cancel · q quit'
-          }
-        </Text>
-      </Box>
-      {contextVisible ? null : <Toasts state={state} />}
+      <Text color={theme.muted}>{'tab screens  ctrl+p commands  ? help  q quit'}</Text>
     </Box>
   );
 }

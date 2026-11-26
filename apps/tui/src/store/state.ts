@@ -1,45 +1,42 @@
 import type { ConduitEventEnvelope } from '@conduit/api';
+import { runBadge, type RunBadge } from './run-status.js';
 
-export const SCREENS = [
-  'workspace',
-  'agents',
-  'teams',
-  'tasks',
-  'providers',
-  'tools',
-  'skills',
-  'workspaces',
-  'settings',
-] as const;
+export const SCREENS = ['chat', 'sessions', 'tasks', 'workspaces', 'settings'] as const;
 export type ScreenId = (typeof SCREENS)[number];
+export type RailMode = 'session' | 'workspace' | 'activity';
+export type Overlay = 'palette' | 'model' | 'session' | 'diff' | 'help' | null;
 
-export interface ChatMessage {
+export interface ChatRow {
   id: string;
-  role: string;
-  content: string;
+  sequence: number;
+  kind: 'user' | 'assistant' | 'tool' | 'approval' | 'error' | 'child';
+  text: string;
+  tool?: string;
+  args?: string;
+  status?: string;
+  durationMs?: number;
+  output?: string;
+  diff?: string;
   streaming?: boolean;
-}
-
-export interface ToolCard {
-  id: string;
-  tool: string;
-  input: string;
-  output: string;
-  durationMs: number;
-  ok: boolean;
 }
 
 export interface ApprovalView {
   id: string;
   tool: string;
-  scope: string;
+  input: string;
+  rule: string;
+  runId: string;
   status: 'pending' | 'approved' | 'denied';
+  scope: string;
+  expiresAt?: number;
 }
 
-export interface Toast {
+export interface ChildView {
   id: string;
-  message: string;
-  kind: 'error' | 'info';
+  parentId: string;
+  agentId?: string;
+  state: string;
+  depth: number;
 }
 
 export interface Settings {
@@ -49,32 +46,51 @@ export interface Settings {
 
 export interface TuiState {
   screen: ScreenId;
-  messages: ChatMessage[];
-  tools: ToolCard[];
+  railMode: RailMode;
+  railVisible: boolean;
+  overlay: Overlay;
+  rows: ChatRow[];
   approvals: ApprovalView[];
+  children: ChildView[];
   runState: string;
-  toasts: Toast[];
-  promptFocus: boolean;
-  prompt: string;
-  selectedAgentId?: string;
+  focusedSessionId?: string;
+  focusedChildId?: string;
+  toasts: Array<{ id: string; message: string }>;
   usage: { requests: number; inputTokens: number; outputTokens: number; costMicros: number };
   settings: Settings;
   data: Record<string, unknown[]>;
+  taskSubTab: 'tasks' | 'runs' | 'teams' | 'approvals';
+  settingsSubTab: 'connections' | 'agents' | 'tools' | 'skills' | 'usage';
+  prompt: string;
+  promptFocus: boolean;
+  selectedAgentId?: string;
+  selectedConnectionId?: string;
+  modelId?: string;
+  diffText?: string;
+  lastSequence: number;
 }
+
+const MAX_ROWS = 300;
 
 export function initialState(settings: Settings = { theme: 'dark', budgetWarning: 0 }): TuiState {
   return {
-    screen: 'workspace',
-    messages: [],
-    tools: [],
+    screen: 'chat',
+    railMode: 'session',
+    railVisible: true,
+    overlay: null,
+    rows: [],
     approvals: [],
+    children: [],
     runState: 'idle',
     toasts: [],
-    promptFocus: false,
-    prompt: '',
     usage: { requests: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 },
     settings,
     data: {},
+    taskSubTab: 'tasks',
+    settingsSubTab: 'connections',
+    prompt: '',
+    promptFocus: false,
+    lastSequence: 0,
   };
 }
 
@@ -84,111 +100,209 @@ function payload<T>(event: ConduitEventEnvelope): Partial<T> {
     : {};
 }
 
-/** Pure event projection. Duplicate event objects are ignored by the store's WeakSet. */
+const seq = (event: ConduitEventEnvelope): number => event.sequence ?? 0;
+const idOf = (event: ConduitEventEnvelope, fallback: string): string =>
+  event.id ?? `${event.type}-${event.timestamp}-${fallback}`;
+
+function appendRow(state: TuiState, row: ChatRow): TuiState {
+  const rows = [...state.rows, row];
+  return { ...state, rows: rows.length > MAX_ROWS ? rows.slice(-MAX_ROWS) : rows };
+}
+
+function updateRow(state: TuiState, id: string, patch: Partial<ChatRow>): TuiState {
+  return { ...state, rows: state.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) };
+}
+
+/** Pure event projection. Idempotency/ordering are enforced by the store before this runs. */
 export function projectEvent(state: TuiState, event: ConduitEventEnvelope): TuiState {
+  const next = { ...state, lastSequence: Math.max(state.lastSequence, seq(event)) };
   switch (event.type) {
     case 'stream.text.delta': {
-      const delta = payload<{ text: string }>(event).text ?? '';
-      const last = state.messages[state.messages.length - 1];
-      if (last?.role === 'assistant' && last.streaming) {
-        return {
-          ...state,
-          messages: [...state.messages.slice(0, -1), { ...last, content: last.content + delta }],
-        };
+      const text = payload<{ text: string }>(event).text ?? '';
+      const last = next.rows[next.rows.length - 1];
+      if (last?.kind === 'assistant' && last.streaming) {
+        return updateRow(next, last.id, { text: last.text + text });
       }
-      return {
-        ...state,
-        messages: [
-          ...state.messages,
-          { id: event.timestamp, role: 'assistant', content: delta, streaming: true },
-        ],
-      };
+      return appendRow(next, {
+        id: idOf(event, String(next.rows.length)),
+        sequence: seq(event),
+        kind: 'assistant',
+        text,
+        streaming: true,
+      });
+    }
+    case 'stream.toolcall.delta': {
+      const data = payload<{ id: string; name?: string; argumentsDelta?: string }>(event);
+      const rowId = `tool-${data.id ?? 'unknown'}`;
+      const existing = next.rows.find((row) => row.id === rowId);
+      if (existing !== undefined) {
+        return updateRow(next, rowId, {
+          args: (existing.args ?? '') + (data.argumentsDelta ?? ''),
+          tool: data.name ?? existing.tool,
+        });
+      }
+      return appendRow(next, {
+        id: rowId,
+        sequence: seq(event),
+        kind: 'tool',
+        text: '',
+        tool: data.name ?? 'tool',
+        args: data.argumentsDelta ?? '',
+        status: 'running',
+      });
     }
     case 'stream.toolcall.end': {
       const call = payload<{ toolCall: { id: string; name: string; input: unknown } }>(
         event,
       ).toolCall;
-      if (call === undefined) return state;
-      return {
-        ...state,
-        tools: [
-          ...state.tools,
-          {
-            id: call.id,
-            tool: call.name,
-            input: JSON.stringify(call.input),
-            output: '',
-            durationMs: 0,
-            ok: true,
-          },
-        ],
+      if (call === undefined) return next;
+      const rowId = `tool-${call.id}`;
+      const patch: Partial<ChatRow> = {
+        tool: call.name,
+        args: JSON.stringify(call.input),
+        status: 'running',
       };
+      return next.rows.some((row) => row.id === rowId)
+        ? updateRow(next, rowId, patch)
+        : appendRow(next, { id: rowId, sequence: seq(event), kind: 'tool', ...patch } as ChatRow);
     }
-    case 'tool.call.completed': {
-      const data = payload<{ tool: string; ok: boolean; output?: string }>(event);
-      const card = [...state.tools].reverse().find((item) => item.tool === data.tool);
-      if (card === undefined) return state;
-      const output = typeof data.output === 'string' ? data.output : JSON.stringify(data);
-      return {
-        ...state,
-        tools: state.tools.map((item) =>
-          item.id === card.id ? { ...item, ok: data.ok ?? true, output } : item,
-        ),
-      };
+    case 'tool.call.completed':
+    case 'tool.call.failed': {
+      const data = payload<{
+        tool?: string;
+        ok?: boolean;
+        output?: string;
+        error?: { message?: string };
+      }>(event);
+      const candidate = [...next.rows]
+        .reverse()
+        .find((row) => row.kind === 'tool' && row.tool === data.tool && row.status === 'running');
+      if (candidate === undefined) return next;
+      const ok = event.type === 'tool.call.completed' ? data.ok !== false : false;
+      return updateRow(next, candidate.id, {
+        status: ok ? 'ok' : 'failed',
+        output: data.output ?? data.error?.message ?? '',
+        durationMs: candidate.durationMs ?? 0,
+        streaming: false,
+      });
     }
     case 'permission.request.raised': {
-      const data = payload<{ requestId: string; tool: string }>(event);
-      if (data.requestId === undefined) return state;
+      const data = payload<{
+        requestId: string;
+        tool: string;
+        inputHash: string;
+        rule: string;
+        runId: string;
+        timeoutMs?: number;
+        scope?: string;
+      }>(event);
+      const requestId = data.requestId;
+      if (requestId === undefined) return next;
       return {
-        ...state,
+        ...appendRow(next, {
+          id: `approval-${requestId}`,
+          sequence: seq(event),
+          kind: 'approval',
+          tool: data.tool ?? 'tool',
+          text: data.inputHash ?? '',
+          status: 'pending',
+        }),
         approvals: [
-          ...state.approvals,
+          ...next.approvals,
           {
-            id: data.requestId,
+            id: requestId,
             tool: data.tool ?? 'tool',
-            scope: 'once',
+            input: data.inputHash ?? '',
+            rule: data.rule ?? 'ask',
+            scope: data.scope ?? 'once',
+            runId: data.runId ?? '',
             status: 'pending',
+            ...(data.timeoutMs !== undefined ? { expiresAt: Date.now() + data.timeoutMs } : {}),
           },
         ],
       };
     }
     case 'permission.request.resolved': {
       const data = payload<{ requestId: string; decision: 'approved' | 'denied' }>(event);
+      const status = data.decision === 'approved' ? 'approved' : 'denied';
       return {
-        ...state,
-        approvals: state.approvals.map((item) =>
-          item.id === data.requestId
-            ? { ...item, status: data.decision === 'approved' ? 'approved' : 'denied' }
-            : item,
+        ...updateRow(next, `approval-${data.requestId ?? ''}`, { status }),
+        approvals: next.approvals.map((approval) =>
+          approval.id === data.requestId ? { ...approval, status } : approval,
         ),
       };
     }
     case 'run.state.changed':
-      return { ...state, runState: payload<{ state: string }>(event).state ?? state.runState };
-    case 'stream.error':
-    case 'tool.call.failed':
-    case 'error': {
-      const message = payload<{ error?: { message?: string }; message?: string }>(event);
-      const text = message.error?.message ?? message.message ?? 'unknown error';
+      return { ...next, runState: payload<{ state: string }>(event).state ?? next.runState };
+    case 'child.spawned': {
+      const data = payload<{ childSessionId: string; parentSessionId: string; depth: number }>(
+        event,
+      );
+      if (data.childSessionId === undefined) return next;
       return {
-        ...state,
-        toasts: [...state.toasts, { id: event.timestamp, message: text, kind: 'error' }],
+        ...appendRow(next, {
+          id: `child-${data.childSessionId}`,
+          sequence: seq(event),
+          kind: 'child',
+          text: `child.spawn · depth ${data.depth ?? 0}`,
+          status: 'running',
+        }),
+        children: [
+          ...next.children,
+          {
+            id: data.childSessionId,
+            parentId: data.parentSessionId ?? '',
+            state: 'running',
+            depth: data.depth ?? 0,
+          },
+        ],
       };
+    }
+    case 'child.completed':
+    case 'child.failed': {
+      const data = payload<{
+        childSessionId: string;
+        result?: string;
+        error?: { message?: string };
+      }>(event);
+      const state = event.type === 'child.completed' ? 'done' : 'failed';
+      return {
+        ...updateRow(next, `child-${data.childSessionId ?? ''}`, { status: state }),
+        children: next.children.map((child) =>
+          child.id === data.childSessionId ? { ...child, state } : child,
+        ),
+      };
+    }
+    case 'stream.error':
+    case 'error': {
+      const data = payload<{ error?: { message?: string }; message?: string; runId?: string }>(
+        event,
+      );
+      return appendRow(next, {
+        id: idOf(event, `err-${next.rows.length}`),
+        sequence: seq(event),
+        kind: 'error',
+        text: data.error?.message ?? data.message ?? 'unknown error',
+      });
     }
     case 'usage': {
       const usage = payload<{ usage?: { inputTokens: number; outputTokens: number } }>(event).usage;
-      if (usage === undefined) return state;
+      if (usage === undefined) return next;
       return {
-        ...state,
+        ...next,
         usage: {
-          ...state.usage,
-          requests: state.usage.requests + 1,
-          inputTokens: state.usage.inputTokens + usage.inputTokens,
-          outputTokens: state.usage.outputTokens + usage.outputTokens,
+          ...next.usage,
+          requests: next.usage.requests + 1,
+          inputTokens: next.usage.inputTokens + usage.inputTokens,
+          outputTokens: next.usage.outputTokens + usage.outputTokens,
         },
       };
     }
     default:
-      return state;
+      return next;
   }
+}
+
+export function statusLine(state: TuiState): RunBadge {
+  return runBadge(state.runState);
 }

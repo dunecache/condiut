@@ -40,6 +40,8 @@ export interface ConduitCoreOptions {
 }
 
 export interface CoreEventEnvelope {
+  id?: string;
+  sequence?: number;
   type: string;
   payload: unknown;
   timestamp: string;
@@ -148,11 +150,15 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     const secrets = (await Promise.all(refs.map((ref) => vault.get(ref)))).filter(
       (secret): secret is string => typeof secret === 'string',
     );
+    let sequence = 0;
     for await (const event of source) {
-      yield redactSecrets(
-        { type: event.type, payload: event.payload, timestamp: event.timestamp },
-        secrets,
-      );
+      sequence += 1;
+      const envelope = { type: event.type, payload: event.payload, timestamp: event.timestamp };
+      yield {
+        ...redactSecrets(envelope, secrets),
+        id: `evt_${sequence}_${Date.now()}`,
+        sequence,
+      };
     }
   }
 

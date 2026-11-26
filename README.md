@@ -41,8 +41,10 @@ node apps/cli/dist/index.js migrate
 ```
 
 The TUI stores settings under `~/.conduit/tui-settings.json`; set `CONDUIT_DATA_DIR` to choose a
-different core data directory. Keyboard: `tab` cycles screens, `ctrl+p` opens the command palette,
-`?` shows shortcuts, `x` expands a tool card, `a`/`d` approve or deny, `c` cancels a run, `q` quits.
+different core data directory. Keyboard: `tab` cycles the five screens (Chat, Sessions, Tasks,
+Workspaces, Settings), `ctrl+p` opens the command palette, `ctrl+b` toggles the contextual rail,
+`m` opens the model/connection picker, `?` shows shortcuts, `i` focuses the composer (type `/` for
+commands), `j/k` then `x` expands a tool card, `a`/`d` approve or deny, `c` cancels a run, `q` quits.
 
 On Termux, the npm-provided esbuild binary cannot be linked — set
 `export ESBUILD_BINARY_PATH="$(command -v esbuild)"` before installing or running tests.

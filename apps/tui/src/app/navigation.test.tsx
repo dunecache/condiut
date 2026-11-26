@@ -3,24 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { App } from './app.js';
 import { TuiStore } from '../store/store.js';
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe('TUI navigation', () => {
-  it('visits all nine screens with tab', async () => {
+  it('cycles the five-screen ring', async () => {
     const store = new TuiStore();
     const app = render(<App store={store} />);
-    expect(app.lastFrame()).toContain('Workspace');
-    for (const label of [
-      'Agents',
-      'Teams',
-      'Tasks',
-      'Providers',
-      'Tools',
-      'Skills',
-      'Workspaces',
-      'Settings',
-      'Workspace',
-    ]) {
+    expect(app.lastFrame()).toContain('Chat');
+    for (const label of ['Sessions', 'Tasks', 'Workspaces', 'Settings', 'Chat']) {
       app.stdin.write('\t');
       await tick();
       expect(app.lastFrame()).toContain(label);
@@ -28,17 +18,17 @@ describe('TUI navigation', () => {
     app.unmount();
   });
 
-  it('opens the command palette and help overlay', async () => {
+  it('opens the palette and help overlay from anywhere', async () => {
     const store = new TuiStore();
     const app = render(<App store={store} />);
     app.stdin.write('?');
     await tick();
     expect(app.lastFrame()).toContain('Shortcuts');
-    app.stdin.write('?');
+    store.setOverlay(null);
     await tick();
     app.stdin.write('\u0010');
     await tick();
-    expect(app.lastFrame()).toContain('command palette');
+    expect(app.lastFrame()).toContain('Search commands');
     app.unmount();
   });
 });

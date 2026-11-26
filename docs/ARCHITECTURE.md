@@ -212,10 +212,23 @@ New ADR template: *Context → Decision → Consequences → Status*.
 Authoring guides live in `docs/extensibility/`. Teams are reusable configurations orchestrated
 through the manager and shared task records (ADR-005); M4's ad-hoc children remain distinct.
 
-## 14. TUI projection (M7)
+## 14. TUI projection and screen design (M7)
 
 The TUI (`apps/tui`) imports `@conduit/api` only. Runtime state lives in `TuiStore` outside React;
-components subscribe via `useSyncExternalStore`. Events are projected idempotently (duplicate event
-objects are ignored) and store notifications are batched to one per microtask, bounding re-renders
-during 10k-token streams. Screen code never mutates core state; approvals and run controls call the
-API. The `conduit` binary composes the CLI and TUI entrypoints; subcommands run headless.
+components subscribe through one batched notification per microtask. Projection is idempotent by
+envelope `id` and ordered by `sequence`; stream deltas append into the current assistant row, and
+row components are memoized so a delta only re-renders its own row.
+
+**Screen shape:** Chat is the default and dominant screen. A five-screen ring (`chat`, `sessions`,
+`tasks`, `workspaces`, `settings`) is reachable with `tab`; everything else (palette, model/connection
+picker, session picker, diff viewer, help, approvals) is an overlay. The chat screen is a single
+transcript with inline collapsible tool cards, an in-flow blocking approval card, and a pinned
+composer with slash commands. A contextual right rail (Session / Workspace / Activity, `ctrl+b`)
+surfaces orchestration only when needed — the TUI never becomes a monitoring dashboard.
+
+Commands live in a single registry (`apps/tui/src/commands/registry.ts`) consumed by the keyboard
+map, command palette, and slash commands — no duplicate definitions. Tool output and browser
+content stay inert text; failures are associated inline with the run that produced them.
+
+The visual identity is dark and understated with a matcha accent (`apps/tui/src/theme/tokens.ts`).
+Teams are rendered inside Tasks, and worktrees inside Workspaces — detection only, no merge action.
