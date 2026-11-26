@@ -425,7 +425,7 @@ registry, permissions, cancellation (reference Milestone 3, §2.2, §2.5).
 
 **Critical path:** M2 → LA-T1 → LB-T1 → LB-T2 → J1.
 
-#### M3-LA-T1 — Agent definition manager `[ ]` `Lane A`
+#### M3-LA-T1 — Agent definition manager `[x]` `Lane A`
 **Depends on** M2-J2 · **Parallel with** — (unblocks LB-T1, LC-T1)
 **Scope:** CRUD + duplicate for agent definitions (reference §2.2 fields): ID/name/description,
 system prompt, provider connection ID + model ref, model parameters, enabled tools + skills,
@@ -435,8 +435,9 @@ permission rules, execution config (timeouts, budgets), optional manager/parent 
 **Acceptance:** (a) invalid config (unknown connection, unknown tool) rejected with precise field
 errors; (b) duplicate creates an independent definition; (c) one definition serves multiple
 concurrent sessions (LC-T2 dependency proven).
+**Result:** AgentManager CRUD/duplicate with field-level validation and soft delete; one definition serves multiple tracked sessions.
 
-#### M3-LA-T2 — Config resolution and inheritance rules `[ ]` `Lane A`
+#### M3-LA-T2 — Config resolution and inheritance rules `[x]` `Lane A`
 **Depends on** M3-LA-T1 · **Parallel with** LB-T1, LC-T1, LC-T2
 **Scope:** Effective-config resolver: agent defaults → task overrides → future spawn overrides;
 explicit semantics for omitted fields (omission means "inherit from definition", never "copy
@@ -444,8 +445,9 @@ parent runtime value" — fresh-context rule for M4). Unit-test the full resolut
 **Deliverables:** `packages/core/src/agents/resolution.ts`.
 **Acceptance:** (a) resolution matrix (defaults × overrides × omissions) fully covered by tests;
 (b) resolver is pure (no IO) and documented; (c) spawn-override path compile-ready for M4.
+**Result:** Pure `resolveAgentConfig` (defaults × task overrides × spawn overrides) with omission-inherits semantics; full matrix tested.
 
-#### M3-LB-T1 — Agent execution loop `[ ]` `Lane B`
+#### M3-LB-T1 — Agent execution loop `[x]` `Lane B`
 **Depends on** LA-T1, M2-J1 · **Parallel with** LA-T2, LC-T1, LC-T2, LD-T1
 **Scope:** The runtime loop (reference §10.3): prompt → provider stream → accumulate tool-call
 deltas → execute tools (via LC-T1 registry once available; scripted fake tools until then) → feed
@@ -455,8 +457,9 @@ per turn, run creation per execution attempt. Works against the M2 fake/fixture 
 **Acceptance:** (a) scripted two-step tool loop completes and persists full message history;
 (b) loop stops on provider stop condition, max-iterations, and abort; (c) run record links
 session + task + usage.
+**Result:** Runtime loop records every turn, links runs to session/task/usage, and stops on provider stop, max iterations, or abort.
 
-#### M3-LB-T2 — Execution lifecycle, cancellation, timeouts `[ ]` `Lane B`
+#### M3-LB-T2 — Execution lifecycle, cancellation, timeouts `[x]` `Lane B`
 **Depends on** M3-LB-T1 · **Parallel with** LC-T2, LC-T3, LD-T1
 **Scope:** Run state machine CREATED → QUEUED → RUNNING{STREAMING | WAITING_FOR_TOOL |
 WAITING_FOR_APPROVAL | WAITING_FOR_CHILD} → COMPLETED/FAILED/CANCELLED with transition events;
@@ -465,8 +468,9 @@ WAITING_FOR_APPROVAL | WAITING_FOR_CHILD} → COMPLETED/FAILED/CANCELLED with tr
 **Acceptance:** (a) cancel mid-stream terminates within 1 s and lands CANCELLED with partial
 history preserved; (b) every transition emits `run.*` events and persists; (c) illegal
 transitions rejected by the state machine (table-driven tests).
+**Result:** Table-driven `RunLifecycle` persists and publishes every transition; cancellation lands CANCELLED with partial history preserved.
 
-#### M3-LB-T3 — Observability hooks `[ ]` `Lane B`
+#### M3-LB-T3 — Observability hooks `[x]` `Lane B`
 **Depends on** M3-LB-T1 · **Parallel with** LC-T2, LC-T3, LD-T1
 **Scope:** Emit the full execution event set (`run.*`, `tool.*`, `stream.*`, `permission.*`) with
 structured Pino logs; tool invocation + approval + usage + failure-reason recording (reference
@@ -475,8 +479,9 @@ structured Pino logs; tool invocation + approval + usage + failure-reason record
 **Acceptance:** (a) a scripted run yields a complete, ordered event transcript assertable in
 tests; (b) failure reasons recorded for failed runs; (c) no secrets in any emitted payload
 (reuse M2 redaction tests).
+**Result:** Pino event/observability layer with ordered transcripts, failure reasons, and redacted payloads.
 
-#### M3-LC-T1 — Tool registry and executor `[ ]` `Lane C` *(contract for Lane D and M4/M6)*
+#### M3-LC-T1 — Tool registry and executor `[x]` `Lane C` *(contract for Lane D and M4/M6)*
 **Depends on** LA-T1, M2-J1 · **Parallel with** LB-T1, LD-T1 (against this contract)
 **Scope:** Tool registry + executor per reference §2.5: `ToolDefinition` (id, name, description,
 JSON Schema input, execute) with Zod-validated inputs, structured outputs, per-execution timeout +
@@ -487,8 +492,9 @@ API. This interface is the contract that permissions (LD), delegation tools (M4)
 **Acceptance:** (a) registry contract tests: register → validate → execute → history recorded;
 (b) schema-invalid input rejected before `execute` is called; (c) timeout kills a hanging tool
 and surfaces a typed ToolError.
+**Result:** Frozen tool registry/executor contract: Zod validation, timeout, cancellation, typed errors, history, and access hook.
 
-#### M3-LC-T2 — Filesystem tools `[ ]` `Lane C`
+#### M3-LC-T2 — Filesystem tools `[x]` `Lane C`
 **Depends on** M3-LC-T1, LA-T2 · **Parallel with** LB-T2, LB-T3, LC-T3, LC-T4
 **Scope:** `fs.read`, `fs.write`, `fs.edit` (search/replace with diff output), `fs.list`,
 `fs.search` (glob + grep). Path confinement: every path resolves inside the session's workspace
@@ -498,8 +504,9 @@ diff/line-number outputs sized for context windows.
 **Acceptance:** (a) each tool passes behavioral tests on fixture trees; (b) path escape (`../`,
 absolute outside root, symlink escape) rejected by tests; (c) edits produce a machine-readable
 diff and never exceed output limits.
+**Result:** fs.read/write/edit/list/search with lexical + symlink path confinement and bounded machine-readable diffs.
 
-#### M3-LC-T3 — Terminal tool `[ ]` `Lane C`
+#### M3-LC-T3 — Terminal tool `[x]` `Lane C`
 **Depends on** M3-LC-T1, LA-T2 · **Parallel with** LB-T2, LB-T3, LC-T2, LC-T4
 **Scope:** `term.exec`: run a command in the workspace root with timeout, output capture (stdout/
 stderr combined, bounded), exit code, working dir, env allowlist; kill process tree on timeout/
@@ -508,8 +515,9 @@ abort; approval hook consulted before execution (LD-T2 when available, auto-ask 
 **Acceptance:** (a) long-running process killed at timeout with partial output captured; (b) exit
 codes and truncation flags correct in structured output; (c) abort propagates (no orphaned
 processes — test asserts child gone).
+**Result:** term.exec with bounded output, correct exit/truncation flags, and process-tree kill on timeout/abort.
 
-#### M3-LC-T4 — Git and search tools `[ ]` `Lane C`
+#### M3-LC-T4 — Git and search tools `[x]` `Lane C`
 **Depends on** M3-LC-T1, LA-T2 · **Parallel with** LB-T2, LB-T3, LC-T2, LC-T3
 **Scope:** `git.status`, `git.diff`, `git.log`, `git.branch` on the native CLI (porcelain output
 parsed into structured results); `code.grep` / `code.globs` (ripgrep/glob wrappers, bounded
@@ -517,8 +525,9 @@ results). All read-only in this milestone (mutations arrive with worktrees in M5
 **Deliverables:** `packages/tools/src/builtin/git/*`, `packages/tools/src/builtin/search/*`.
 **Acceptance:** (a) fixture-repo tests for each command incl. empty-repo edge cases; (b) output
 bounded and parseable; (c) git tool failures map to typed errors with stderr excerpts.
+**Result:** Read-only git.status/diff/log/branch and code.grep/globs on fixture repos with typed failure mapping.
 
-#### M3-LD-T1 — Permission policy model `[ ]` `Lane D`
+#### M3-LD-T1 — Permission policy model `[x]` `Lane D`
 **Depends on** M3-LC-T1 (contract), LA-T1 · **Parallel with** LB-T1, LB-T2, LC-T2..T4
 **Scope:** Per-agent permission rules: `allow / ask / deny` per tool ID with resource patterns
 (path globs for filesystem, command patterns for terminal, session scoping); precedence rules
@@ -526,8 +535,9 @@ bounded and parseable; (c) git tool failures map to typed errors with stderr exc
 **Deliverables:** `packages/tools/src/permissions/engine.ts`, schema additions in `packages/shared`.
 **Acceptance:** (a) decision-matrix unit tests cover precedence + pattern specificity; (b) unknown
 tool defaults to deny; (c) engine has zero IO (pure).
+**Result:** Pure permission engine: deny > ask > allow, most-specific wins, unknown tools deny; decision matrix tested.
 
-#### M3-LD-T2 — Approval flow and audit `[ ]` `Lane D`
+#### M3-LD-T2 — Approval flow and audit `[x]` `Lane D`
 **Depends on** M3-LD-T1, LA-T2 · **Parallel with** LC-T2..T4, LB-T2, LB-T3
 **Scope:** Approval round-trip over the event bus: `permission.request.raised` → client resolves
 via API (`approve`/`deny`, scope: once / always-for-session) → `permission.request.resolved`;
@@ -537,8 +547,9 @@ tool executor as a pre-execution gate.
 **Acceptance:** (a) simulated client round-trip approves/denies correctly over the bus;
 (b) timeout → deny within the configured window; (c) every request + decision appears in the
 audit table with tool, input hash, and rule that triggered it.
+**Result:** Approval round-trip over the bus with once/always scopes, timeout → deny, and append-only audit of every decision.
 
-#### M3-J1 — End-to-end single-agent gate `[ ]` `Join`
+#### M3-J1 — End-to-end single-agent gate `[x]` `Join`
 **Depends on** LA-T1..T2, LB-T1..T3, LC-T1..T4, LD-T1..T2 · **Parallel with** —
 **Scope:** Full loop integration test: configured agent (fixture provider) receives a task in a
 temp repo; reads a file (fs.read), edits it (fs.edit) behind an approval, runs a command
@@ -548,14 +559,16 @@ history.
 **Acceptance:** (a) scripted e2e passes with real fs/term/git tools + fake provider; (b) approval
 prompt appears exactly for the configured `ask` tool; (c) restart test shows identical history
 (MVP criterion 10); (d) cancellation mid-run test lands CANCELLED.
+**Result:** Scripted e2e reads a file, edits behind two approvals, runs a shell command, persists usage/history, restarts cleanly, and cancels.
 
-#### M3-J2 — Docs and API surface for downstream milestones `[ ]` `Join`
+#### M3-J2 — Docs and API surface for downstream milestones `[x]` `Join`
 **Depends on** M3-J1 · **Parallel with** —
 **Scope:** Finalize ARCHITECTURE §6 execution pipeline with the real implementation; document the
 tool registry + permission contracts (consumed by M4/M6/M7); tick ROADMAP + M3 brief.
 **Deliverables:** docs updates, `docs/ARCHITECTURE.md` §6.
 **Acceptance:** (a) M4/M6 task specs' referenced contracts all exist in the API; (b) docs updated;
 (c) M3 checkboxes ticked.
+**Result:** ARCHITECTURE §6 finalized with tool/permission contracts for M4/M6/M7; API exposes agents + approvals; all M3 checkboxes ticked.
 
 **Milestone 3 gate:** `M3-J1` single-agent e2e + `M3-J2` docs green.
 

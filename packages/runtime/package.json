@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@conduit/shared": "workspace:*",
-    "@conduit/persistence": "workspace:*"
+    "@conduit/persistence": "workspace:*",
+    "pino": "^10.0.0"
   },
   "devDependencies": {
     "vitest": "~3.2.7"

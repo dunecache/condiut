@@ -9,3 +9,5 @@ export * from './projects/index.js';
 export * from './sessions/index.js';
 export * from './composition/create-core.js';
 export * from './providers/index.js';
+export * from './agents/index.js';
+export * from './engine/index.js';

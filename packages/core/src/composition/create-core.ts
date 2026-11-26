@@ -11,6 +11,9 @@ import {
 import { createCredentialVault, ProviderRegistry, type CredentialVault } from '@conduit/providers';
 import { EventBus } from '@conduit/runtime';
 import { redactSecrets } from '@conduit/shared';
+import { BUILTIN_TOOL_NAMES } from '@conduit/tools';
+import { AgentManager } from '../agents/manager.js';
+import { EngineService } from '../engine/service.js';
 import { ProviderService } from '../providers/service.js';
 import { ProjectService } from '../projects/service.js';
 import { SessionManager } from '../sessions/manager.js';
@@ -23,6 +26,8 @@ export interface ConduitCoreOptions {
   fetch?: typeof globalThis.fetch;
   vault?: CredentialVault;
   adapterFactory?: ConstructorParameters<typeof ProviderService>[2]['adapterFactory'];
+  /** Root used by filesystem/terminal tools until M5 worktrees replace it. */
+  workspaceRoot?: string;
 }
 
 export interface CoreEventEnvelope {
@@ -62,6 +67,8 @@ export interface ConduitCore {
   readonly services: Record<string, unknown>;
   readonly registry: ProviderRegistry;
   readonly providers: ProviderService;
+  readonly agents: AgentManager;
+  readonly engine: EngineService;
   readonly vault: CredentialVault;
   readonly eventStream: AsyncIterable<CoreEventEnvelope>;
   close(): void;
@@ -86,6 +93,26 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
   const providers = new ProviderService(registry, handle.db, providerOptions);
   const projects = new ProjectService(handle.db);
   const sessions = new SessionManager(handle.db, events);
+  const agents = new AgentManager({
+    db: handle.db,
+    knownConnection: async (id) => {
+      try {
+        await registry.getConnection(id);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    knownTool: (name) => (BUILTIN_TOOL_NAMES as readonly string[]).includes(name),
+  });
+  const engine = new EngineService({
+    db: handle.db,
+    events,
+    agents,
+    sessions,
+    providers,
+    workspaceRoot: options.workspaceRoot ?? resolveDataLayout(options.dataDir).root,
+  });
 
   async function* eventStream(): AsyncIterableIterator<CoreEventEnvelope> {
     const source = events.all();
@@ -114,7 +141,13 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
       create: (input: Parameters<SessionManager['create']>[0]) => sessions.create(input),
       remove: async () => false,
     },
-    agents: emptyCrud(),
+    agents: {
+      list: () => agents.list(),
+      get: (id: string) => agents.get(id).catch(() => undefined),
+      create: (input: Parameters<AgentManager['create']>[0]) => agents.create(input),
+      remove: (id: string) => agents.remove(id),
+      duplicate: (id: string) => agents.duplicate(id),
+    },
     messages: emptyCrud(),
     tasks: emptyCrud(),
     runs: emptyCrud(),
@@ -133,7 +166,14 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     tools: emptyCrud(),
     skills: emptyCrud(),
     workspaces: emptyCrud(),
-    approvals: emptyCrud(),
+    approvals: {
+      list: () => engine.pendingApprovals(),
+      approve: (requestId: string, scope: 'once' | 'always-for-session' = 'once') =>
+        engine.resolveApproval({ requestId, decision: 'approved', scope }),
+      deny: (requestId: string) =>
+        engine.resolveApproval({ requestId, decision: 'denied', scope: 'once' }),
+      execute: (input: Parameters<EngineService['execute']>[0]) => engine.execute(input),
+    },
     usage: emptyCrud(),
     artifacts: emptyCrud(),
     definitions: emptyCrud(),
@@ -145,6 +185,8 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     services,
     registry,
     providers,
+    agents,
+    engine,
     vault,
     eventStream: eventStream(),
     close() {

@@ -105,15 +105,39 @@ observe the same runtime (OpenCode pattern, reference §4.7):
   connection CRUD. AI SDK types remain confined to `packages/providers` (ADR-002); the boundary
   checker now rejects any `ai` / `@ai-sdk/*` import outside that package.
 
-## 6. Execution pipeline *(diagram to finalize in M3-J2)*
+## 6. Execution pipeline *(finalized in M3-J2)*
 
 ```
-prompt → agent loop (runtime) → provider stream → tool-call deltas
-      → permission gate (allow/ask/deny) → tool executor (timeout, cancellation)
-      → structured results → loop until stop → run record + usage + events
+prompt → agent loop (runtime) → provider.complete() → tool-call deltas
+      → permission engine (allow/ask/deny, deny > ask > allow)
+      → approval flow (over the event bus; timeout → deny; audited)
+      → tool executor (Zod-validated input, timeout, cancellation, history)
+      → structured tool result fed back as a message → loop until stop
+      → run lifecycle (persisted transitions) + usage + ordered event transcript
 ```
 
-Cancellation propagates end-to-end via `AbortSignal`; every wait has a timeout.
+**Implementation map (M3):**
+- `packages/runtime/src/execution/loop.ts` — the loop; records every turn and stops on provider
+  stop condition, max iterations, or abort.
+- `packages/runtime/src/execution/lifecycle.ts` — table-driven `run.*` state machine; illegal
+  transitions are rejected and every accepted transition is persisted and published.
+- `packages/runtime/src/execution/observability.ts` — Pino structured logs and ordered execution
+  transcripts; failure reasons are recorded on failed runs.
+- `packages/tools/src/registry`, `executor` — M3-LC-T1 contract: Zod input validation before
+  execute, per-execution timeout, abort, typed `ToolError`, append-only history, access hook.
+- `packages/tools/src/builtin` — `fs.read/write/edit/list/search`, `term.exec`, `git.status/diff/
+  log/branch`, `code.grep/globs`. Filesystem tools confine every path (lexical + symlink) to the
+  session workspace root; terminal tools bound output and kill the process tree on timeout/abort.
+- `packages/tools/src/permissions` — pure policy engine plus approval round-trip. Approval
+  requests (`permission.request.raised`) and resolutions (`permission.request.resolved`) cross the
+  event bus; every decision is appended to the `approvals` audit table.
+
+**Contracts consumed downstream:** tool registry is the plug point for delegation (M4), custom
+tools and MCP (M6); the permission/approval engine is reused by M4/M6/M7. The TUI only sees
+`approve`/`deny`/`pending` through `packages/api` and never imports runtime or tools.
+
+Cancellation propagates end-to-end via `AbortSignal`; every wait has a timeout. Secrets are
+redacted from all event payloads (M2 redaction tests) before reaching any client.
 
 ## 7. Workspace model *(to finalize in M5)*
 

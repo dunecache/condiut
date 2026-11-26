@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@conduit/shared": "workspace:*",
-    "@conduit/workspace": "workspace:*"
+    "@conduit/workspace": "workspace:*",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "vitest": "~3.2.7"

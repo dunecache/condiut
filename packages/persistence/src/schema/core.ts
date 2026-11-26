@@ -24,8 +24,13 @@ export const agents = sqliteTable('agents', {
   prompt: text('prompt').notNull(),
   providerConnectionId: text('provider_connection_id').notNull(),
   model: text('model').notNull(),
+  modelParameters: text('model_parameters'),
   tools: text('tools').notNull().default('[]'),
+  skills: text('skills').notNull().default('[]'),
   permissions: text('permissions').notNull().default('[]'),
+  executionConfig: text('execution_config'),
+  managerAgentId: text('manager_agent_id'),
+  parentAgentId: text('parent_agent_id'),
   status: text('status').notNull().default('active'),
   ...stamps,
 });
@@ -80,6 +85,7 @@ export const runs = sqliteTable(
       .notNull()
       .references(() => sessions.id),
     state: text('state').notNull().default('CREATED'),
+    failureReason: text('failure_reason'),
     ...stamps,
   },
   (table) => [index('runs_task_id_idx').on(table.taskId)],

@@ -81,9 +81,44 @@ export interface ProviderRuntimeService extends CrudService<
   testConnection(id: string): Promise<{ ok: boolean; message: string }>;
 }
 
+export interface AgentService extends CrudService<Agent, New<Agent>> {
+  duplicate(id: string): Promise<Agent>;
+}
+
+export interface ApprovalRequestView {
+  id: string;
+  sessionId: string;
+  tool: string;
+  inputHash: string;
+  rule: string;
+  scope: 'once' | 'always-for-session';
+}
+
+export interface AgentExecutionInput {
+  agentId: string;
+  sessionId?: string;
+  prompt: string;
+  taskId?: string;
+}
+
+export interface AgentExecutionResult {
+  runId: string;
+  sessionId: string;
+  state: string;
+  text: string;
+  failureReason?: string;
+}
+
+export interface ApprovalService {
+  list(): Promise<ApprovalRequestView[]>;
+  approve(requestId: string, scope?: 'once' | 'always-for-session'): Promise<boolean>;
+  deny(requestId: string): Promise<boolean>;
+  execute(input: AgentExecutionInput): Promise<AgentExecutionResult>;
+}
+
 /** Every service group a client may call. */
 export interface ConduitApiServices {
-  agents: CrudService<Agent, New<Agent>>;
+  agents: AgentService;
   sessions: CrudService<Session, New<Session>>;
   messages: CrudService<Message, New<Message>>;
   tasks: CrudService<Task, New<Task>>;
@@ -94,7 +129,7 @@ export interface ConduitApiServices {
   tools: CrudService<ToolDefinition, ToolDefinitionMeta>;
   skills: CrudService<Skill, SkillMeta>;
   workspaces: CrudService<Workspace, New<Workspace>>;
-  approvals: CrudService<ApprovalRecord, Omit<ApprovalRecord, 'id'>>;
+  approvals: ApprovalService;
   usage: CrudService<UsageRecord, Omit<UsageRecord, 'id'>>;
   projects: CrudService<Project, New<Project>>;
   artifacts: CrudService<Artifact, New<Artifact>>;

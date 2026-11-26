@@ -1,5 +1,6 @@
 import {
   createId,
+  type Agent,
   type IdKind,
   type ModelRef,
   type ProviderConnection,
@@ -8,6 +9,8 @@ import {
 } from '@conduit/shared';
 import type { ConduitEventEnvelope } from './events.js';
 import type {
+  AgentExecutionResult,
+  ApprovalRequestView,
   ConduitApiServices,
   CrudService,
   ModelDefinition,
@@ -94,7 +97,14 @@ export function createStubCore(): {
 } {
   return {
     services: {
-      agents: inMemoryCrud('agent'),
+      agents: {
+        ...inMemoryCrud<Agent, New<Agent>>('agent'),
+        async duplicate(id: string): Promise<Agent> {
+          const source = await this.get(id);
+          if (source === undefined) throw new Error(`agent not found: ${id}`);
+          return this.create({ ...source, name: `${source.name} (copy)` } as New<Agent>);
+        },
+      },
       sessions: inMemoryCrud('session'),
       messages: inMemoryCrud('message'),
       tasks: inMemoryCrud('task'),
@@ -116,7 +126,20 @@ export function createStubCore(): {
       tools: inMemoryCrud<ToolDefinition, ToolDefinitionMeta>('tool'),
       skills: inMemoryCrud<Skill, SkillMeta>('skill'),
       workspaces: inMemoryCrud('workspace'),
-      approvals: inMemoryCrud('agent'),
+      approvals: {
+        async list(): Promise<ApprovalRequestView[]> {
+          return [];
+        },
+        async approve(): Promise<boolean> {
+          return false;
+        },
+        async deny(): Promise<boolean> {
+          return false;
+        },
+        async execute(): Promise<AgentExecutionResult> {
+          throw new Error('agent execution requires a configured core');
+        },
+      },
       usage: inMemoryCrud('agent'),
       projects: inMemoryCrud('project'),
       artifacts: inMemoryCrud('artifact'),

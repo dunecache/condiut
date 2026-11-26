@@ -66,7 +66,22 @@ export const skillMetaSchema = z.object({
   path: z.string().optional(),
 });
 
-/** Reusable configuration. NOT a conversation — one agent definition can back many sessions. */
+export const modelParametersSchema = z.object({
+  temperature: z.number().min(0).max(2).optional(),
+  maxTokens: z.number().int().positive().optional(),
+  topP: z.number().min(0).max(1).optional(),
+});
+
+export const executionConfigSchema = z.object({
+  timeoutMs: z.number().int().positive().default(60_000),
+  maxIterations: z.number().int().positive().default(10),
+  budgetTokens: z.number().int().nonnegative().optional(),
+});
+
+/**
+ * Reusable configuration. NOT a conversation — one agent definition can back many sessions.
+ * managerAgentId/parentAgentId are reserved for M4/M6 and are not used to merge runtime state.
+ */
 export const agentSchema = z.object({
   id: agentIdSchema,
   name: z.string().min(1),
@@ -74,8 +89,13 @@ export const agentSchema = z.object({
   prompt: z.string(),
   providerConnectionId: connectionIdSchema,
   model: modelRefSchema,
+  modelParameters: modelParametersSchema.optional(),
   tools: z.array(z.string()),
+  skills: z.array(z.string()).optional(),
   permissions: z.array(permissionRuleSchema),
+  executionConfig: executionConfigSchema.optional(),
+  managerAgentId: agentIdSchema.optional(),
+  parentAgentId: agentIdSchema.optional(),
   status: z.enum(['active', 'archived', 'deleted']).default('active'),
   ...timestampsSchema.shape,
 });
