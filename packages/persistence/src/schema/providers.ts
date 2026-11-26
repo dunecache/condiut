@@ -1,4 +1,4 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 const stamps = {
   createdAt: text('created_at').notNull(),
@@ -18,6 +18,11 @@ export const providerConnections = sqliteTable('provider_connections', {
     .notNull()
     .references(() => providerDefinitions.id),
   name: text('name').notNull(),
+  baseUrl: text('base_url'),
+  credentialRef: text('credential_ref'),
+  modelIds: text('model_ids').notNull().default('[]'),
+  isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  requestConfig: text('request_config').notNull().default('{}'),
   config: text('config').notNull().default('{}'),
   status: text('status').notNull().default('active'),
   ...stamps,

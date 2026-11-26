@@ -8,3 +8,4 @@ export const PACKAGE_NAME = '@conduit/core' as const;
 export * from './projects/index.js';
 export * from './sessions/index.js';
 export * from './composition/create-core.js';
+export * from './providers/index.js';

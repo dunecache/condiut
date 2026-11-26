@@ -2,6 +2,7 @@ import {
   createId,
   type IdKind,
   type ModelRef,
+  type ProviderConnection,
   type SkillMeta,
   type ToolDefinitionMeta,
 } from '@conduit/shared';
@@ -10,8 +11,10 @@ import type {
   ConduitApiServices,
   CrudService,
   ModelDefinition,
+  New,
   Skill,
   ToolDefinition,
+  ProviderChatResult,
 } from './services.js';
 
 /** Minimal in-memory event stream so the contract is testable before services exist. */
@@ -97,7 +100,18 @@ export function createStubCore(): {
       tasks: inMemoryCrud('task'),
       runs: inMemoryCrud('run'),
       teams: inMemoryCrud('team'),
-      providers: inMemoryCrud('connection'),
+      providers: {
+        ...inMemoryCrud<ProviderConnection, New<ProviderConnection>>('connection'),
+        async complete(): Promise<ProviderChatResult> {
+          throw new Error('provider runtime requires a configured core');
+        },
+        async stream(): Promise<ProviderChatResult> {
+          throw new Error('provider runtime requires a configured core');
+        },
+        async testConnection(): Promise<{ ok: boolean; message: string }> {
+          return { ok: false, message: 'no provider connection configured' };
+        },
+      },
       models: inMemoryCrud<ModelDefinition, ModelRef>('provider'),
       tools: inMemoryCrud<ToolDefinition, ToolDefinitionMeta>('tool'),
       skills: inMemoryCrud<Skill, SkillMeta>('skill'),

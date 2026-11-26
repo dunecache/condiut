@@ -26,7 +26,7 @@ export interface CrudService<T, TCreate> {
   remove(id: string): Promise<boolean>;
 }
 
-type New<T> = Omit<T, 'id' | 'createdAt' | 'updatedAt'>;
+export type New<T> = Omit<T, 'id' | 'createdAt' | 'updatedAt'>;
 
 export interface ApprovalRecord {
   id: string;
@@ -53,6 +53,34 @@ export interface Skill extends SkillMeta {
   id: string;
 }
 
+/** Provider runtime calls exposed alongside connection CRUD (M2). */
+export interface ProviderChatInput {
+  connectionId?: string;
+  providerType?: string;
+  model?: string;
+  messages: Array<{ role: 'system' | 'user' | 'assistant' | 'tool'; content: string }>;
+  parameters?: Record<string, unknown>;
+  requestConfig?: Record<string, unknown>;
+  sessionId?: string;
+  runId?: string;
+}
+
+export interface ProviderChatResult {
+  text: string;
+  toolCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
+  usage: { inputTokens: number; outputTokens: number; cachedTokens: number };
+  finishReason: string;
+}
+
+export interface ProviderRuntimeService extends CrudService<
+  ProviderConnection,
+  New<ProviderConnection>
+> {
+  complete(input: ProviderChatInput): Promise<ProviderChatResult>;
+  stream(input: ProviderChatInput): Promise<ProviderChatResult>;
+  testConnection(id: string): Promise<{ ok: boolean; message: string }>;
+}
+
 /** Every service group a client may call. */
 export interface ConduitApiServices {
   agents: CrudService<Agent, New<Agent>>;
@@ -61,7 +89,7 @@ export interface ConduitApiServices {
   tasks: CrudService<Task, New<Task>>;
   runs: CrudService<Run, New<Run>>;
   teams: CrudService<Team, New<Team>>;
-  providers: CrudService<ProviderConnection, New<ProviderConnection>>;
+  providers: ProviderRuntimeService;
   models: CrudService<ModelDefinition, ModelRef>;
   tools: CrudService<ToolDefinition, ToolDefinitionMeta>;
   skills: CrudService<Skill, SkillMeta>;

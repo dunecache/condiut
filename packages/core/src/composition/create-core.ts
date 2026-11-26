@@ -1,12 +1,17 @@
 import { fileURLToPath } from 'node:url';
 import {
   closeDatabase,
+  createProviderConnectionsRepository,
+  createProviderDefinitionsRepository,
   openDatabase,
   resolveDataLayout,
   runMigrations,
   type DatabaseHandle,
 } from '@conduit/persistence';
+import { createCredentialVault, ProviderRegistry, type CredentialVault } from '@conduit/providers';
 import { EventBus } from '@conduit/runtime';
+import { redactSecrets } from '@conduit/shared';
+import { ProviderService } from '../providers/service.js';
 import { ProjectService } from '../projects/service.js';
 import { SessionManager } from '../sessions/manager.js';
 
@@ -14,6 +19,10 @@ const migrationsDir = fileURLToPath(new URL('../../../persistence/drizzle', impo
 
 export interface ConduitCoreOptions {
   dataDir: string;
+  /** Fixture hook for provider HTTP calls (tests pass a recorded-fetch implementation). */
+  fetch?: typeof globalThis.fetch;
+  vault?: CredentialVault;
+  adapterFactory?: ConstructorParameters<typeof ProviderService>[2]['adapterFactory'];
 }
 
 export interface CoreEventEnvelope {
@@ -51,6 +60,9 @@ export interface ConduitCore {
   readonly handle: DatabaseHandle;
   readonly events: EventBus;
   readonly services: Record<string, unknown>;
+  readonly registry: ProviderRegistry;
+  readonly providers: ProviderService;
+  readonly vault: CredentialVault;
   readonly eventStream: AsyncIterable<CoreEventEnvelope>;
   close(): void;
 }
@@ -59,12 +71,33 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
   const handle = openDatabase(resolveDataLayout(options.dataDir));
   runMigrations(handle.db, migrationsDir);
   const events = new EventBus();
+  const vault = options.vault ?? createCredentialVault(resolveDataLayout(options.dataDir).root);
+  const registry = new ProviderRegistry(
+    createProviderDefinitionsRepository(handle.db),
+    createProviderConnectionsRepository(handle.db),
+  );
+  const providerOptions = {
+    dataDir: options.dataDir,
+    events,
+    fetch: options.fetch,
+    vault,
+    adapterFactory: options.adapterFactory,
+  };
+  const providers = new ProviderService(registry, handle.db, providerOptions);
   const projects = new ProjectService(handle.db);
   const sessions = new SessionManager(handle.db, events);
 
   async function* eventStream(): AsyncIterableIterator<CoreEventEnvelope> {
-    for await (const event of events.streamAll()) {
-      yield { type: event.type, payload: event.payload, timestamp: event.timestamp };
+    const source = events.all();
+    const refs = await vault.refs();
+    const secrets = (await Promise.all(refs.map((ref) => vault.get(ref)))).filter(
+      (secret): secret is string => typeof secret === 'string',
+    );
+    for await (const event of source) {
+      yield redactSecrets(
+        { type: event.type, payload: event.payload, timestamp: event.timestamp },
+        secrets,
+      );
     }
   }
 
@@ -86,7 +119,16 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     tasks: emptyCrud(),
     runs: emptyCrud(),
     teams: emptyCrud(),
-    providers: emptyCrud(),
+    providers: {
+      list: () => registry.listConnections(),
+      get: (id: string) => registry.getConnection(id).catch(() => undefined),
+      create: (input: Parameters<ProviderRegistry['createConnection']>[0]) =>
+        registry.createConnection(input),
+      remove: (id: string) => registry.deleteConnection(id).then(() => true),
+      complete: (input: Parameters<ProviderService['complete']>[0]) => providers.complete(input),
+      stream: (input: Parameters<ProviderService['stream']>[0]) => providers.stream(input),
+      testConnection: (id: string) => providers.testConnection(id),
+    },
     models: emptyCrud(),
     tools: emptyCrud(),
     skills: emptyCrud(),
@@ -101,6 +143,9 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     handle,
     events,
     services,
+    registry,
+    providers,
+    vault,
     eventStream: eventStream(),
     close() {
       void events.dispose();

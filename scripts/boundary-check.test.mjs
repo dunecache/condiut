@@ -1,6 +1,10 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_DEPENDENCIES,
+  findAiSdkLeaks,
   findBoundaryViolations,
   readWorkspaceManifests,
 } from './boundary-check.mjs';
@@ -27,6 +31,21 @@ describe('boundary checker (AGENTS.md §5)', () => {
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('@conduit/tui');
     expect(violations[0]).toContain('@conduit/core');
+  });
+
+  it('proves AI SDK imports stay inside providers (ADR-002)', () => {
+    expect(findAiSdkLeaks()).toEqual([]);
+    const root = mkdtempSync(join(tmpdir(), 'conduit-leak-'));
+    try {
+      mkdirSync(join(root, 'packages', 'core', 'src'), { recursive: true });
+      writeFileSync(
+        join(root, 'packages', 'core', 'src', 'leak.ts'),
+        "import { generateText } from 'ai';\n",
+      );
+      expect(findAiSdkLeaks(root)).toEqual(['packages/core/src/leak.ts']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('knows every declared internal dependency', () => {

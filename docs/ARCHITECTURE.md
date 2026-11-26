@@ -37,7 +37,9 @@ Workspace (packages/workspace)     Persistence (packages/persistence)
 | Application core | Domain logic and application APIs | `packages/core` (M1) |
 | Agent runtime | Model loops and agent execution | `packages/runtime` (M3) |
 | Orchestrator | Coordinates agents, tasks, teams | `packages/core` (M4, M6) |
-| Provider layer | Connects to LLM APIs | `packages/providers` (M2) |
+| Provider layer | Connects to LLM APIs | `packages/providers` (M2): registry, vault, model registry |
+| OpenAI-compatible adapter | Vercel AI SDK behind `ProviderAdapter` | `packages/providers/src/adapters/openai-compatible` (M2) |
+| OpenCode adapter | Console/Go gateway profile over the same adapter | `packages/providers/src/adapters/opencode` (M2, Zen behind flag) |
 | Tool runtime | Validates and executes tools | `packages/tools` (M3) |
 | Workspace layer | Git and filesystem execution environments | `packages/workspace` (M5) |
 | Browser runtime | Browser lifecycle and automation | `packages/tools/browser` (M8) |
@@ -76,7 +78,7 @@ Planned event groups on the typed event bus (all payloads Zod-validated):
 | Group | Examples | Emitted by | Consumed by |
 |---|---|---|---|
 | `session.*` | created, resumed, closed | session manager | API stream, TUI |
-| `stream.*` | text delta, tool-call delta, usage | LLM runtime | API stream, TUI |
+| `stream.*` | `text.delta`, `toolcall.delta`, `toolcall.end`, `usage`, `error` | provider runtime | API stream, TUI |
 | `tool.*` | call.started, call.completed, call.failed | tool executor | API stream, TUI, audit |
 | `permission.*` | request.raised, request.resolved | permission engine | approval prompts |
 | `child.*` | spawned, completed, failed | subagent scheduler | parent agent, TUI |
@@ -99,6 +101,9 @@ observe the same runtime (OpenCode pattern, reference §4.7):
   the in-process adapter. The contract compiles against `@conduit/shared` types only; `api`
   depends on `core` for the composition root and on `shared` for contract types (AGENTS.md §5).
   `apps/cli` consumes `createConduitCore()` through the API boundary only.
+- M2 adds provider runtime calls to `providers`: `complete`, `stream`, and `testConnection`, plus
+  connection CRUD. AI SDK types remain confined to `packages/providers` (ADR-002); the boundary
+  checker now rejects any `ai` / `@ai-sdk/*` import outside that package.
 
 ## 6. Execution pipeline *(diagram to finalize in M3-J2)*
 
@@ -148,6 +153,7 @@ work. A worktree is **not** a security sandbox — filesystem/process boundaries
 | ADR-005 | Manager-led team orchestration via orchestrator + shared task records; no peer-to-peer messaging in MVP | Accepted |
 | ADR-006 | Desktop shell choice (Tauri vs Electron) | Proposed — M8 spike decides |
 | ADR-007 | Use Node's built-in `node:sqlite` + Drizzle `node-sqlite` driver instead of `better-sqlite3`: no Android/arm64 prebuild or native toolchain is available; same SQLite + Drizzle stack, WAL/FK semantics preserved | Accepted (M1-LB-T1) |
+| ADR-008 | Credentials use an encrypted file (`aes-256-gcm`, 0600 key + store) instead of an OS keychain; the Termux target has no keychain service. Secrets live outside SQLite and are referenced by opaque `cred_` IDs | Accepted (M2-LA-T2) |
 
 New ADR template: *Context → Decision → Consequences → Status*.
 

@@ -21,11 +21,18 @@ export class EventBus {
     for (const subscriber of this.allSubscribers) subscriber.push(event);
   }
 
-  /** Async iterator over every event type — feeds the API event stream. */
-  async *streamAll(options: SubscribeOptions = {}): AsyncIterableIterator<AnyEvent> {
+  /** Subscribe to every event type synchronously (used by the API event stream). */
+  all(options: SubscribeOptions = {}): Subscriber<AnyEvent> {
     const subscriber = new Subscriber<AnyEvent>(options.capacity ?? 1024);
     this.allSubscribers.add(subscriber);
     subscriber.onClose = () => this.allSubscribers.delete(subscriber);
+    options.signal?.addEventListener('abort', () => subscriber.close(), { once: true });
+    return subscriber;
+  }
+
+  /** Async iterator over every event type — feeds the API event stream. */
+  async *streamAll(options: SubscribeOptions = {}): AsyncIterableIterator<AnyEvent> {
+    const subscriber = this.all(options);
     try {
       for await (const event of subscriber) yield event;
     } finally {

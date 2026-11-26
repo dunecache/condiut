@@ -164,6 +164,12 @@ export const providerConnectionSchema = z.object({
   id: connectionIdSchema,
   providerDefinitionId: providerIdSchema,
   name: z.string().min(1),
+  baseUrl: z.string().optional(),
+  /** Vault credential ID — never the secret itself (AGENTS.md §12). */
+  credentialRef: z.string().optional(),
+  modelIds: z.array(z.string()).default([]),
+  isDefault: z.boolean().default(false),
+  requestConfig: metadataSchema.default({}),
   config: metadataSchema,
   status: z.enum(['active', 'disabled', 'deleted']).default('active'),
   ...timestampsSchema.shape,

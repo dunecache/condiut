@@ -3,7 +3,7 @@
  * Enforces the package dependency rules in AGENTS.md §5.
  * Pure functions are exported so the rules can be tested directly.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -96,6 +96,37 @@ export function findBoundaryViolations(manifests) {
   return violations;
 }
 
+/**
+ * ADR-002: Vercel AI SDK imports are legal only inside packages/providers.
+ * @param {string} root repository root
+ * @returns {string[]}
+ */
+export function findAiSdkLeaks(root = ROOT) {
+  /** @type {string[]} */
+  const leaks = [];
+  const pattern = /from\s+['"](ai|@ai-sdk\/[^'"]+)['"]/;
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const absolute = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== 'dist') walk(absolute);
+      } else if (entry.name.endsWith('.ts') && pattern.test(readFileSync(absolute, 'utf8'))) {
+        leaks.push(absolute.slice(root.length + 1));
+      }
+    }
+  };
+  for (const folder of ['packages', 'apps']) {
+    const base = join(root, folder);
+    if (!existsSync(base)) continue;
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (!entry.isDirectory() || (folder === 'packages' && entry.name === 'providers')) continue;
+      const src = join(base, entry.name, 'src');
+      if (existsSync(src) && statSync(src).isDirectory()) walk(src);
+    }
+  }
+  return leaks;
+}
+
 function main() {
   const manifests = readWorkspaceManifests();
   const violations = findBoundaryViolations(manifests);
@@ -105,7 +136,14 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  console.log(`Boundary check passed (${manifests.length} workspace packages).`);
+  const leaks = findAiSdkLeaks();
+  if (leaks.length > 0) {
+    console.error('ADR-002 violation: AI SDK imports outside packages/providers:');
+    for (const leak of leaks) console.error(`  - ${leak}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`Boundary check passed (${manifests.length} workspace packages, AI SDK contained).`);
 }
 
 const entry = process.argv[1] ? resolve(process.argv[1]) : '';

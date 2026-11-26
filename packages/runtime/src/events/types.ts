@@ -1,4 +1,5 @@
-import type { AgentId, MessageId, SessionId } from '@conduit/shared';
+import type { AgentId, MessageId, SessionId, SerializedError } from '@conduit/shared';
+import type { AdapterToolCall, AdapterUsage } from '../llm/adapter.js';
 
 /** Typed event map on the in-process bus (ADR-004). Extend here, not per publisher. */
 export interface ConduitEventMap {
@@ -7,6 +8,11 @@ export interface ConduitEventMap {
   'session.closed': { sessionId: SessionId };
   'message.appended': { sessionId: SessionId; messageId: MessageId };
   'stream.delta': { sessionId: SessionId; delta: string };
+  'stream.text.delta': { sessionId: SessionId; text: string };
+  'stream.toolcall.delta': { sessionId: SessionId; id: string; argumentsDelta: string };
+  'stream.toolcall.end': { sessionId: SessionId; toolCall: AdapterToolCall };
+  'stream.usage': { sessionId: SessionId; usage: AdapterUsage };
+  'stream.error': { sessionId: SessionId; error: SerializedError };
 }
 
 export type EventTypeOf<M> = Extract<keyof M, string>;

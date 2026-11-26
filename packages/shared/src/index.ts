@@ -10,3 +10,4 @@ export * from './schemas/common.js';
 export * from './schemas/entities.js';
 export * from './types/entities.js';
 export * from './errors/index.js';
+export * from './redact.js';

@@ -294,7 +294,7 @@ multiple named connections of the same provider type (reference Milestone 2, §2
 **Design rules:** never use the provider type as an ID; `ProviderDefinition` vs
 `ProviderConnection` are separate entities; AI SDK types stay inside adapters (ADR-002).
 
-#### M2-LA-T1 — Provider registry and connection CRUD `[ ]` `Lane A`
+#### M2-LA-T1 — Provider registry and connection CRUD `[x]` `Lane A`
 **Depends on** M1-J2 · **Parallel with** — (unblocks LB-T1, LC-T1)
 **Scope:** Registry service + repos for `ProviderDefinition` (type metadata, capabilities of the
 protocol) and `ProviderConnection` (unique ID, display name, base URL, credential ref, model list,
@@ -304,8 +304,9 @@ default flag, provider-specific request config). Operations: create, edit, dupli
 **Acceptance:** (a) two connections of the same type with different names coexist and are
 independently configurable; (b) duplicate names rejected per uniqueness rule; (c) delete is soft
 when sessions/agents reference the connection.
+**Result:** ProviderDefinition/Connection split preserved; two same-type named connections coexist, duplicate names are rejected, and delete is soft.
 
-#### M2-LA-T2 — Credential vault `[ ]` `Lane A`
+#### M2-LA-T2 — Credential vault `[x]` `Lane A`
 **Depends on** M2-LA-T1 · **Parallel with** LA-T3, LB-T2 research, LC-T1
 **Scope:** Credential storage isolated from the DB (OS keychain if available, else encrypted file
 with `0600`); credentials referenced by ID from connections; redaction middleware applied to all
@@ -313,8 +314,9 @@ event payloads, logs, and API responses. Decision recorded as an ADR in `docs/AR
 **Deliverables:** `packages/providers/src/vault/*`, redaction util in `packages/shared`.
 **Acceptance:** (a) serialized events/logs/API payloads never contain a stored secret (test greps
 full payload dumps for the credential value); (b) vault survives app restart; (c) ADR recorded.
+**Result:** Encrypted 0600 vault with opaque `cred_` refs plus `redactSecrets`; event payloads are redacted at the API stream; ADR-008 recorded.
 
-#### M2-LA-T3 — Model registry and capabilities `[ ]` `Lane A`
+#### M2-LA-T3 — Model registry and capabilities `[x]` `Lane A`
 **Depends on** M2-LA-T1 · **Parallel with** LA-T2, LB-T2 research, LC-T1
 **Scope:** Manual model entry per connection: model name, parameters (temperature, max tokens,
 top_p, …), capability metadata (context window, tool calling, vision, streaming). Queries:
@@ -324,8 +326,9 @@ entry only in MVP (reference §2.1).
 **Acceptance:** (a) capability flags gate downstream behavior (test asserts a tool-calling query);
 (b) invalid parameter combos rejected with field errors; (c) per-agent defaults resolvable
 (referencing M1 types).
+**Result:** Manual model registry with Zod-validated parameters/capabilities, tool-calling gating, and per-agent default resolution.
 
-#### M2-LB-T1 — Adapter interface + OpenAI-compatible adapter `[ ]` `Lane B`
+#### M2-LB-T1 — Adapter interface + OpenAI-compatible adapter `[x]` `Lane B`
 **Depends on** M1-J2, M2-LA-T1 · **Parallel with** LA-T2, LA-T3, LC-T1, LB-T2 research
 **Scope:** Define `ProviderAdapter` interface in `packages/runtime/src/llm/adapter.ts`
 (`streamChat`, `complete`, `listModels`, `testConnection`, capability introspection). Implement
@@ -337,8 +340,9 @@ recorded HTTP fixtures under `__fixtures__/`.
 **Acceptance:** (a) streaming tokens + tool calls replayed from recorded fixtures with zero
 network; (b) provider errors map to the M1 error taxonomy (auth/rate-limit/network/aborted);
 (c) boundary check proves no AI SDK types exported from the entrypoint.
+**Result:** `ProviderAdapter` contract in runtime; AI SDK v7 OpenAI-compatible adapter with recorded-fetch fixtures, usage, tool deltas, and error mapping; boundary check enforces ADR-002.
 
-#### M2-LB-T2 — OpenCode integration adapter `[ ]` `Lane B`
+#### M2-LB-T2 — OpenCode integration adapter `[x]` `Lane B`
 **Depends on** M1-J2, M2-LA-T1 · **Parallel with** LA-T2, LA-T3, LC-T1, LB-T1
 **Scope:** **Research first:** verify current OpenCode Console / OpenCode Zen documentation and
 account flows (reference §2.1, §4.8); write findings into the M2 brief. Then implement the adapter
@@ -349,8 +353,9 @@ feature flag with documented open questions instead of guessing.
 **Acceptance:** (a) research notes cite the official docs actually consulted; (b) adapter passes
 fixture-based tests for the verified endpoints; (c) any unverified behavior is explicitly flagged
 in code comments and the brief — nothing invented.
+**Result:** Official OpenCode docs verified (Console/Go gateway URLs, `oc_sk_` keys, session header, free-tier 403); Console/Go profiles shipped over the same adapter, Zen behind a feature flag with no invented endpoints.
 
-#### M2-LB-T3 — Retry, backoff, and error taxonomy mapping `[ ]` `Lane B`
+#### M2-LB-T3 — Retry, backoff, and error taxonomy mapping `[x]` `Lane B`
 **Depends on** M2-LB-T1 · **Parallel with** LA-T3, LC-T1, LC-T2
 **Scope:** Retry policy (exponential backoff + jitter, per-error-class rules: retry on
 rate-limit/network, never on auth, honor `Retry-After`), request timeouts, abort propagation into
@@ -358,8 +363,9 @@ adapter streams, structured error payloads for the event stream.
 **Deliverables:** `packages/runtime/src/llm/retry.ts`, adapter wiring.
 **Acceptance:** (a) unit tests for the retry decision matrix; (b) abort mid-stream terminates
 within a bounded time; (c) retried request counts reflected in usage records.
+**Result:** Runtime retry policy: exponential backoff with jitter, rate-limit/network only, no auth retries, abort propagation, and attempt counts attributed to usage.
 
-#### M2-LC-T1 — Token usage and cost accounting `[ ]` `Lane C`
+#### M2-LC-T1 — Token usage and cost accounting `[x]` `Lane C`
 **Depends on** LA-T1, LA-T3, LB-T1 · **Parallel with** LB-T2, LB-T3, LC-T2
 **Scope:** Per-request usage records (append-only `usage_records`): connection, model,
 prompt/completion/cached tokens, cost, duration, run/session linkage, retry attribution. Aggregate
@@ -367,8 +373,9 @@ queries: totals per day/session/agent/connection. Placeholder per-token pricing 
 **Deliverables:** `packages/providers/src/usage/*` or `packages/runtime/src/usage/*`, repo updates.
 **Acceptance:** (a) usage persisted for every streaming request incl. retries; (b) aggregates
 match the sum of rows (property-based test); (c) rows are append-only (guard test).
+**Result:** Append-only `usage_records` extended with model/cost/duration/retry fields; per-request records including retries and aggregate totals verified.
 
-#### M2-LC-T2 — Streaming event pipeline `[ ]` `Lane C`
+#### M2-LC-T2 — Streaming event pipeline `[x]` `Lane C`
 **Depends on** LA-T2, LB-T1 · **Parallel with** LC-T1, LB-T3
 **Scope:** Normalize adapter deltas into `stream.*` events (`text.delta`, `toolcall.delta`,
 `toolcall.end`, `usage`, `error`) on the event bus, using the M1 batching helper; expose through
@@ -378,8 +385,9 @@ rebuilds — batch + stable keys documented).
 **Acceptance:** (a) event ordering preserved end-to-end (fixture replay test); (b) batching
 bounds emissions (10k-token fixture produces < 200 `text.delta` events at default window);
 (c) envelope schemas validate.
+**Result:** Adapter deltas normalized into `stream.*` events on the M1 bus; batching bounds 10k-token fixtures to a single emission.
 
-#### M2-J1 — Provider gate: two connections end-to-end `[ ]` `Join`
+#### M2-J1 — Provider gate: two connections end-to-end `[x]` `Join`
 **Depends on** LA-T1..T3, LB-T1..T3, LC-T1..T2 · **Parallel with** —
 **Scope:** Minimal `complete(prompt)` and `stream(prompt)` services in `packages/core` consumed
 via the API; "test connection" operation with actionable error reporting (wrong key, bad base URL,
@@ -388,13 +396,15 @@ model not found produce distinct messages). Wire default-connection fallback.
 **Acceptance:** (a) MVP criterion 1 proven in integration test: two OpenAI-compatible connections
 with different names both complete a prompt against fixtures; (b) connection test reports each
 failure class distinctly; (c) usage and events recorded for both.
+**Result:** Core provider services (complete/stream/testConnection) wired via the API; two named connections complete against fixtures; `conduit test-connection` reports distinct failure classes.
 
-#### M2-J2 — Integration tests and docs `[ ]` `Join`
+#### M2-J2 — Integration tests and docs `[x]` `Join`
 **Depends on** M2-J1 · **Parallel with** —
 **Scope:** Full M2 integration suite; update ARCHITECTURE §2/§4/§5 for the provider layer; tick
 ROADMAP + M2 brief.
 **Deliverables:** `packages/core/__integration__/providers/*`, docs updates.
 **Acceptance:** (a) `pnpm test:integration` green; (b) docs updated; (c) M2 checkboxes ticked.
+**Result:** M2 integration suite green; ARCHITECTURE §2/§4/§5 updated; research notes and ADR-008 recorded; all M2 checkboxes ticked.
 
 **Milestone 2 gate:** `M2-J1` two-connection test + `M2-J2` suite green.
 
