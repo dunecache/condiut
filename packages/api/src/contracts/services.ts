@@ -138,6 +138,28 @@ export interface ToolService {
   loadCustom(agentId?: string): Promise<{ loaded: string[]; errors: string[] }>;
 }
 
+export interface ProjectService {
+  list(): Promise<Project[]>;
+  get(id: string): Promise<Project | undefined>;
+  create(path: string): Promise<Project>;
+  remove(id: string): Promise<boolean>;
+  unregister(id: string): Promise<boolean>;
+}
+
+export interface WorkspaceService extends CrudService<Workspace, New<Workspace>> {
+  assign(input: {
+    projectId: string;
+    worktreeName: string;
+    projectPath: string;
+    sessionId?: string;
+    agentId?: string;
+  }): Promise<Workspace>;
+  info(sessionId: string): Promise<{ path: string; branch: string; status: string[] }>;
+  orphans(projectId: string): Promise<{ unregisteredPaths: string[]; missingPaths: string[] }>;
+  conflicts(projectId: string): Promise<{ contestedFiles: string[] }>;
+  remove(id: string, discard?: boolean): Promise<boolean>;
+}
+
 export interface McpService {
   start(config: {
     name: string;
@@ -161,10 +183,10 @@ export interface ConduitApiServices {
   models: CrudService<ModelDefinition, ModelRef>;
   tools: ToolService;
   skills: SkillService;
-  workspaces: CrudService<Workspace, New<Workspace>>;
+  workspaces: WorkspaceService;
   approvals: ApprovalService;
   usage: CrudService<UsageRecord, Omit<UsageRecord, 'id'>>;
-  projects: CrudService<Project, New<Project>>;
+  projects: ProjectService;
   artifacts: CrudService<Artifact, New<Artifact>>;
   definitions: CrudService<ProviderDefinition, New<ProviderDefinition>>;
   mcp: McpService;

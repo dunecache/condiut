@@ -102,6 +102,10 @@ export async function runAgentLoop(input: LoopInput, deps: LoopDeps): Promise<Lo
         text = result.text;
         messages.push({ role: 'assistant', content: result.text });
         await deps.recordMessage(input.sessionId, 'assistant', result.text);
+        deps.events.publish('stream.text.delta', {
+          sessionId: input.sessionId as import('@conduit/shared').SessionId,
+          text: result.text,
+        });
       }
 
       // A provider may finish its current turn while the caller aborts mid-stream.
@@ -114,6 +118,10 @@ export async function runAgentLoop(input: LoopInput, deps: LoopDeps): Promise<Lo
 
       await deps.lifecycle.transition(run.id, 'WAITING_FOR_TOOL');
       for (const call of result.toolCalls) {
+        deps.events.publish('stream.toolcall.end', {
+          sessionId: input.sessionId as import('@conduit/shared').SessionId,
+          toolCall: call,
+        });
         deps.events.publish('tool.call.started', { runId: run.id, tool: call.name });
         const outcome = await deps.executeTool(call.name, call.arguments);
         if (outcome.ok) {

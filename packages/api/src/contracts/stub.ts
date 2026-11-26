@@ -3,7 +3,9 @@ import {
   type Agent,
   type IdKind,
   type ModelRef,
+  type Project,
   type ProviderConnection,
+  type Workspace,
 } from '@conduit/shared';
 import type { ConduitEventEnvelope } from './events.js';
 import type {
@@ -118,7 +120,16 @@ export function createStubCore(): {
         },
       },
       models: inMemoryCrud<ModelDefinition, ModelRef>('provider'),
-      workspaces: inMemoryCrud('workspace'),
+      workspaces: {
+        ...inMemoryCrud<Workspace, New<Workspace>>('workspace'),
+        assign: async () => {
+          throw new Error('workspaces require a configured core');
+        },
+        info: async () => ({ path: '', branch: '', status: [] }),
+        orphans: async () => ({ unregisteredPaths: [], missingPaths: [] }),
+        conflicts: async () => ({ contestedFiles: [] }),
+        remove: async () => false,
+      },
       approvals: {
         async list(): Promise<ApprovalRequestView[]> {
           return [];
@@ -134,7 +145,19 @@ export function createStubCore(): {
         },
       },
       usage: inMemoryCrud('agent'),
-      projects: inMemoryCrud('project'),
+      projects: {
+        ...inMemoryCrud<Project, string>('project'),
+        create: async (path: string) =>
+          ({
+            id: createId('project'),
+            name: path.split('/').pop() ?? 'project',
+            path,
+            defaultBranch: 'main',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }) as Project,
+        unregister: async () => false,
+      },
       artifacts: inMemoryCrud('artifact'),
       definitions: inMemoryCrud('provider'),
       teams: {

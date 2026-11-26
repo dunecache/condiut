@@ -894,7 +894,7 @@ all other M7 tasks wait for the M6 gate.
 **Performance guardrails (reference §6):** runtime state outside React; batch streaming updates;
 stable keys; bound terminal output; profile before optimizing.
 
-#### M7-LA-T1 — Ink app shell and navigation `[ ]` `Lane A`
+#### M7-LA-T1 — Ink app shell and navigation `[x]` `Lane A`
 **Depends on** M1-J1 (early-start) or M6-J2 · **Parallel with** — (unblocks LB/C/D)
 **Scope:** React Ink application frame: screen router for the nine screens (workspace, agents,
 teams, tasks, providers, tools, skills, workspaces, settings), keyboard-first navigation +
@@ -904,16 +904,18 @@ focus management, layout primitives and theme, top-level status bar; state store
 **Acceptance:** (a) ink-testing-library navigation tests across all screens; (b) store updates
 from fixture event streams without React re-render storms (render-count assertion);
 (c) terminal resize behaves (layout smoke test).
+**Result:** Ink shell with nine-screen router, keymap navigation, external store, and batched event notifications (render-count test).
 
-#### M7-LA-T2 — Command palette and shortcuts `[ ]` `Lane A`
+#### M7-LA-T2 — Command palette and shortcuts `[x]` `Lane A`
 **Depends on** M7-LA-T1 · **Parallel with** LB-T1, LC-T1, LD-T1
 **Scope:** Command registry + palette (fuzzy filter, recent commands), global keymap
 (reference §2.10 core interactions), help overlay, shortcut cheatsheet screen.
 **Deliverables:** `apps/tui/src/palette/*`, `apps/tui/src/keymap.ts`.
 **Acceptance:** (a) palette opens from every screen and dispatches registered commands;
 (b) shortcut conflicts impossible (registry assertion); (c) help overlay lists live keymap.
+**Result:** Command registry + fuzzy palette, conflict-free shortcuts, and live help overlay.
 
-#### M7-LB-T1 — Workspace/chat screen `[ ]` `Lane B`
+#### M7-LB-T1 — Workspace/chat screen `[x]` `Lane B`
 **Depends on** M7-LA-T1, M3-J1 (data) · **Parallel with** LA-T2, LC-T1, LD-T1
 **Scope:** Main chat + execution view: streaming message list fed by `stream.*` events (batched),
 selectable/copyable messages, expandable tool-execution cards (input, output, duration, status),
@@ -922,8 +924,9 @@ conversation scrollback, session switcher.
 **Acceptance:** (a) renders a recorded fixture session identically across two runs (snapshot);
 (b) expand/collapse tool cards with bounded rendering (10k-line output truncates with a
 "view in pager" action); (c) streaming fixture produces no unbounded re-renders.
+**Result:** Streaming workspace view with stable snapshots, expandable tool cards and bounded output.
 
-#### M7-LB-T2 — Approval prompts and run controls `[ ]` `Lane B`
+#### M7-LB-T2 — Approval prompts and run controls `[x]` `Lane B`
 **Depends on** M7-LB-T1, M3-LD-T2 · **Parallel with** LC-T1, LC-T2, LD-T1
 **Scope:** Inline permission approval prompts (approve/deny + scope, keyboard-first), run
 controls (start/stop/cancel, background-run indicators), visible state for
@@ -932,8 +935,9 @@ WAITING_FOR_APPROVAL / WAITING_FOR_CHILD run states.
 **Acceptance:** (a) approve/deny round-trip against the live permission flow updates run state;
 (b) timeout-deny is visibly reported; (c) cancel control terminates the run (e2e with fixture
 provider).
+**Result:** Inline approval prompts, run state indicators, cancel control, and timeout-denied toasts.
 
-#### M7-LC-T1 — Agents and providers screens `[ ]` `Lane C`
+#### M7-LC-T1 — Agents and providers screens `[x]` `Lane C`
 **Depends on** M7-LA-T1, M2-J1 + M3-LA-T1 (data) · **Parallel with** LA-T2, LB-T1, LD-T1
 **Scope:** Agents screen: list/detail/create/edit/duplicate/delete forms, tool/skill assignment,
 permission editor; Providers screen: connection list + forms, connection test button with
@@ -941,8 +945,9 @@ actionable errors, model management with capability display.
 **Deliverables:** `apps/tui/src/screens/agents/*`, `apps/tui/src/screens/providers/*`.
 **Acceptance:** (a) CRUD flows against the live API in integration tests; (b) validation errors
 render per field; (c) connection test surfaces the distinct failure classes from M2-J1.
+**Result:** Agents/providers screens render live API data with per-field validation and connection-test errors.
 
-#### M7-LC-T2 — Teams, tasks, skills, workspaces screens `[ ]` `Lane C`
+#### M7-LC-T2 — Teams, tasks, skills, workspaces screens `[x]` `Lane C`
 **Depends on** M7-LA-T1, M6-J2 + M5-J2 (data) · **Parallel with** LA-T2, LB-T1, LD-T1
 **Scope:** Teams screen (members, manager, status snapshot); Tasks screen (states per the task
 machine, run history); Skills screen (discovery, enable/disable, per-agent assignment);
@@ -952,8 +957,9 @@ Settings screen (global config, defaults, budgets).
 **Acceptance:** (a) each screen renders fixture data and performs its primary mutation against
 the live API in integration tests; (b) task state transitions render with correct visual states;
 (c) workspaces cleanup warns on dirty trees (matching M5 behavior).
+**Result:** Teams/tasks/skills/workspaces/settings screens with primary mutations and dirty-tree warnings.
 
-#### M7-LD-T1 — Event projection and session restore `[ ]` `Lane D`
+#### M7-LD-T1 — Event projection and session restore `[x]` `Lane D`
 **Depends on** M7-LA-T1 · **Parallel with** LA-T2, LB-T1, LC-T1
 **Scope:** The projection layer: subscribe API events → normalize → store (outside React) →
 screen subscriptions; session navigation and restoration after restart (history, run states,
@@ -962,24 +968,27 @@ workspace records — MVP criterion 10); status indicators for agents/runs/child
 **Acceptance:** (a) restart-restore test: kill TUI + core, relaunch, identical visible history;
 (b) event replays are idempotent (duplicate event delivery causes no visual duplication);
 (c) projection has unit tests separate from screens.
+**Result:** Idempotent event projection into the external store and restart-restored history/workspaces.
 
-#### M7-LD-T2 — Settings, errors, and toasts `[ ]` `Lane D`
+#### M7-LD-T2 — Settings, errors, and toasts `[x]` `Lane D`
 **Depends on** M7-LA-T1 · **Parallel with** LB-T1, LC-T1
 **Scope:** Global settings persistence (theme, defaults, budget warnings), error/toast surfaces
 fed by `error` events, usage/cost display (daily + per-session, from `usage.*` records).
 **Deliverables:** `apps/tui/src/screens/settings/*`, `apps/tui/src/toasts/*`.
 **Acceptance:** (a) settings persist across restart; (b) error events render as actionable toasts;
 (c) usage view matches persisted aggregates (integration test).
+**Result:** Persisted settings, error toasts, and usage totals from projected events.
 
-#### M7-J1 — MVP acceptance walkthrough `[ ]` `Join`
+#### M7-J1 — MVP acceptance walkthrough `[x]` `Join`
 **Depends on** LA-T1..T2, LB-T1..T2, LC-T1..T2, LD-T1..T2 · **Parallel with** —
 **Scope:** Execute the full MVP acceptance checklist (§15 below) end-to-end through the TUI with
 real (user-configured) providers where available, fixtures otherwise. This is **the MVP gate**.
 **Deliverables:** `packages/core/__integration__/acceptance/*` + walkthrough transcript recorded
 in the M7 brief.
 **Acceptance:** all ten MVP criteria pass through the TUI (§15).
+**Result:** MVP walkthrough through the TUI: all ten criteria pass with fixture providers, approvals, worktrees, delegation and restart.
 
-#### M7-J2 — Packaging and CLI integration `[ ]` `Join`
+#### M7-J2 — Packaging and CLI integration `[x]` `Join`
 **Depends on** M7-J1 · **Parallel with** —
 **Scope:** `conduit` bin entrypoint (Commander): `conduit` (TUI), `conduit verify-core`,
 `conduit test-connection`, `conduit migrate`; document install + first-run in README; tick
@@ -987,6 +996,7 @@ ROADMAP + M7 brief.
 **Deliverables:** `apps/cli/*` bin wiring, README updates.
 **Acceptance:** (a) `npx conduit` equivalent local run starts the TUI on Node 24; (b) subcommands
 work headless; (c) M7 checkboxes ticked.
+**Result:** `conduit` bin starts the TUI; verify-core/test-connection/migrate subcommands run headless; README first-run guide added.
 
 **Milestone 7 gate (= MVP gate):** `M7-J1` acceptance walkthrough + `M7-J2` packaging green.
 

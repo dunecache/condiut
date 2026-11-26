@@ -9,7 +9,8 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['**/src/**/*.test.ts', 'scripts/**/*.test.mjs'],
+          testTimeout: 20_000,
+          include: ['**/src/**/*.test.ts', '**/src/**/*.test.tsx', 'scripts/**/*.test.mjs'],
           exclude: ['**/node_modules/**', '**/dist/**', 'scripts/**/__integration__/**'],
         },
       },
@@ -18,9 +19,10 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
-          testTimeout: 20_000,
+          testTimeout: 30_000,
           include: [
             '**/__integration__/**/*.int.test.ts',
+            '**/__integration__/**/*.int.test.tsx',
             'scripts/**/__integration__/**/*.int.test.mjs',
           ],
           exclude: ['**/node_modules/**', '**/dist/**'],

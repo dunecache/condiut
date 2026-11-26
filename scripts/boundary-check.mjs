@@ -29,7 +29,7 @@ export const ALLOWED_DEPENDENCIES = Object.freeze({
   ],
   '@conduit/api': ['@conduit/core', '@conduit/shared'],
   '@conduit/tui': ['@conduit/api'],
-  '@conduit/cli': ['@conduit/api'],
+  '@conduit/cli': ['@conduit/api', '@conduit/tui'],
 });
 
 const DEPENDENCY_FIELDS = [

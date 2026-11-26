@@ -19,12 +19,17 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "dev": "node ../../scripts/dev-stub.mjs tui"
+    "dev": "node ../../scripts/dev-stub.mjs tui",
+    "start": "node dist/index.js"
   },
   "dependencies": {
-    "@conduit/api": "workspace:*"
+    "@conduit/api": "workspace:*",
+    "react": "^19.3.1",
+    "ink": "^8.0.0"
   },
   "devDependencies": {
-    "vitest": "~3.2.7"
+    "vitest": "~3.2.7",
+    "@types/react": "^19.3.3",
+    "ink-testing-library": "^4.0.0"
   }
 }

@@ -211,3 +211,11 @@ New ADR template: *Context → Decision → Consequences → Status*.
 
 Authoring guides live in `docs/extensibility/`. Teams are reusable configurations orchestrated
 through the manager and shared task records (ADR-005); M4's ad-hoc children remain distinct.
+
+## 14. TUI projection (M7)
+
+The TUI (`apps/tui`) imports `@conduit/api` only. Runtime state lives in `TuiStore` outside React;
+components subscribe via `useSyncExternalStore`. Events are projected idempotently (duplicate event
+objects are ignored) and store notifications are batched to one per microtask, bounding re-renders
+during 10k-token streams. Screen code never mutates core state; approvals and run controls call the
+API. The `conduit` binary composes the CLI and TUI entrypoints; subcommands run headless.

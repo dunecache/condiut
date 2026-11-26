@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@conduit/api": "workspace:*",
-    "commander": "^14.0.0"
+    "commander": "^14.0.0",
+    "@conduit/tui": "workspace:*"
   },
   "devDependencies": {
     "vitest": "~3.2.7"
