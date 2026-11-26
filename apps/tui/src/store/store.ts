@@ -67,6 +67,63 @@ export class TuiStore {
     else await this.api.services.approvals.deny(id);
   }
 
+  setPromptFocus(focused: boolean): void {
+    this.state = { ...this.state, promptFocus: focused };
+    this.scheduleFlush();
+  }
+
+  setPrompt(prompt: string): void {
+    this.state = { ...this.state, prompt };
+    this.scheduleFlush();
+  }
+
+  selectAgent(id: string): void {
+    this.state = { ...this.state, selectedAgentId: id };
+    this.scheduleFlush();
+  }
+
+  /** Hydrate sidebar data from the API on startup. */
+  async loadInitial(): Promise<void> {
+    if (this.api === undefined) return;
+    const services = this.api.services;
+    const [agents, sessions, providers, projects, workspaces] = await Promise.all([
+      services.agents.list(),
+      services.sessions.list(),
+      services.providers.list(),
+      services.projects.list(),
+      services.workspaces.list(),
+    ]);
+    this.setData('agents', agents);
+    this.setData('sessions', sessions);
+    this.setData('providers', providers);
+    this.setData('projects', projects);
+    this.setData('workspaces', workspaces);
+    if (this.state.selectedAgentId === undefined && agents.length > 0) {
+      this.selectAgent((agents[0] as { id: string }).id);
+    }
+  }
+
+  /** Send a prompt through the API; streamed events will project into the store. */
+  async runPrompt(prompt: string): Promise<void> {
+    if (this.api === undefined || this.state.selectedAgentId === undefined) return;
+    const controller = this.startRun();
+    try {
+      await this.api.services.approvals.execute({
+        agentId: this.state.selectedAgentId,
+        prompt,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      this.consume({
+        type: 'error',
+        payload: { message: error instanceof Error ? error.message : 'run failed' },
+        timestamp: new Date().toISOString(),
+      });
+    } finally {
+      this.setPrompt('');
+    }
+  }
+
   startRun(): AbortController {
     this.abort = new AbortController();
     this.state = { ...this.state, runState: 'RUNNING' };

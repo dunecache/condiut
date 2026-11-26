@@ -98,6 +98,7 @@ export interface AgentExecutionInput {
   sessionId?: string;
   prompt: string;
   taskId?: string;
+  signal?: AbortSignal;
 }
 
 export interface AgentExecutionResult {

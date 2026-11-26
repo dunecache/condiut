@@ -54,6 +54,9 @@ export interface TuiState {
   approvals: ApprovalView[];
   runState: string;
   toasts: Toast[];
+  promptFocus: boolean;
+  prompt: string;
+  selectedAgentId?: string;
   usage: { requests: number; inputTokens: number; outputTokens: number; costMicros: number };
   settings: Settings;
   data: Record<string, unknown[]>;
@@ -67,6 +70,8 @@ export function initialState(settings: Settings = { theme: 'dark', budgetWarning
     approvals: [],
     runState: 'idle',
     toasts: [],
+    promptFocus: false,
+    prompt: '',
     usage: { requests: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 },
     settings,
     data: {},
