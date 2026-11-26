@@ -19,8 +19,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "dev": "node ../../scripts/dev-stub.mjs tui",
-    "start": "node dist/index.js"
+    "dev": "node dist/bin.js",
+    "start": "node dist/bin.js"
   },
   "dependencies": {
     "@conduit/api": "workspace:*",
@@ -31,5 +31,8 @@
     "vitest": "~3.2.7",
     "@types/react": "^19.3.3",
     "ink-testing-library": "^4.0.0"
+  },
+  "bin": {
+    "conduit-tui": "./dist/bin.js"
   }
 }
