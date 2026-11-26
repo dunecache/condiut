@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
-import { Box, Text, useApp, useInput } from 'ink';
+import { Box, Text, useApp, useInput, useStdout } from 'ink';
 import type { TuiStore } from '../store/store.js';
 import { screenLabel, nextScreen } from './router.js';
 import { WorkspaceScreen } from '../screens/workspace/workspace-screen.js';
@@ -12,6 +12,10 @@ import { assertNoShortcutConflicts, type Command } from '../palette/palette.js';
 export function App({ store }: { store: TuiStore }): React.JSX.Element {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const { exit } = useApp();
+  const { stdout } = useStdout();
+  const terminal = stdout as NodeJS.WriteStream & { columns?: number; rows?: number };
+  const width = terminal.columns ?? 80;
+  const height = terminal.rows ?? 24;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -68,7 +72,7 @@ export function App({ store }: { store: TuiStore }): React.JSX.Element {
 
   const screen = state.screen;
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" width={width} height={height}>
       <Box justifyContent="space-between">
         <Text bold>{screenLabel(screen)}</Text>
         <Text
