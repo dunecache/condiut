@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodeBlock } from './CodeBlock';
 import { Markdown } from './Markdown';
 
-const writeText = vi.fn(async (_text: string): Promise<void> => undefined);
+const writeText = vi.fn(async (): Promise<void> => undefined);
 
 beforeEach(() => {
   writeText.mockClear();

@@ -7,7 +7,6 @@ import type {
   CallResult,
   ConduitStatus,
   EventEnvelope,
-  StatusNotification,
 } from './api/client';
 import { App } from './App';
 import type { Message, Session } from './store/state';
@@ -82,7 +81,7 @@ class FakeApi implements ApiClient {
     };
   }
 
-  async onStatus(_listener: (status: StatusNotification) => void): Promise<() => void> {
+  async onStatus(): Promise<() => void> {
     return () => undefined;
   }
 
@@ -122,7 +121,7 @@ describe('App acceptance flows', () => {
   });
 
   it('copies the exact last assistant message with Ctrl+Shift+C (AC-07)', async () => {
-    const writeText = vi.fn(async (_text: string): Promise<void> => undefined);
+    const writeText = vi.fn(async (): Promise<void> => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const content = 'Hello **exact** world';
     const history: Message[] = [
