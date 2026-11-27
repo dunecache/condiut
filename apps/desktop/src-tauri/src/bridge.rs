@@ -306,6 +306,7 @@ mod tests {
                 "name": "ProviderError",
                 "code": "provider",
                 "message": "provider unavailable",
+                "cancelled": false,
                 "details": { "status": 503 }
             }
         });
