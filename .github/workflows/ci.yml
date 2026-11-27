@@ -56,8 +56,9 @@ jobs:
         # the release workflow and smoke-tested in the web job. Cargo only needs the path here.
         run: |
           TRIPLE="$(rustc --print host-tuple)"
-          mkdir -p apps/desktop/src-tauri/binaries
+          mkdir -p apps/desktop/src-tauri/binaries apps/desktop/dist
           touch "apps/desktop/src-tauri/binaries/conduit-core-${TRIPLE}"
+          printf '<!doctype html>\n' > apps/desktop/dist/index.html
       - name: cargo check
         run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: cargo test
