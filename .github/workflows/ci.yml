@@ -51,6 +51,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri -> target
+      - name: Create expected sidecar placeholder
+        # tauri-build verifies externalBin paths at compile time; the real bundle is built in
+        # the release workflow and smoke-tested in the web job. Cargo only needs the path here.
+        run: |
+          TRIPLE="$(rustc --print host-tuple)"
+          mkdir -p apps/desktop/src-tauri/binaries
+          touch "apps/desktop/src-tauri/binaries/conduit-core-${TRIPLE}"
       - name: cargo check
         run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: cargo test
