@@ -1,9 +1,19 @@
-import { useState } from 'react';
 import type * as React from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { TuiState } from '../../store/state.js';
 import type { TuiStore } from '../../store/store.js';
-import { theme } from '../../theme/tokens.js';
+import { runBadge } from '../../store/run-status.js';
+import { truncateCells } from '../../render/text.js';
+import { glyphSet, theme } from '../../theme/tokens.js';
+import { useListNavigation, type ListItem } from '../list.js';
+
+interface SessionItem extends ListItem {
+  id: string;
+  title: string;
+  agent: string;
+  state: string;
+  age: string;
+}
 
 export function SessionsScreen({
   state,
@@ -12,37 +22,48 @@ export function SessionsScreen({
   state: TuiState;
   store: TuiStore;
 }): React.JSX.Element {
-  const [cursor, setCursor] = useState(0);
-  const sessions = (state.data['sessions'] ?? []) as Array<{
+  const raw = (state.data['sessions'] ?? []) as Array<{
     id: string;
     label?: string;
+    title?: string;
+    agentId?: string;
     state?: string;
     updatedAt?: string;
   }>;
-  useInput((input, key) => {
-    if (key.downArrow || input === 'j')
-      setCursor((index) => Math.min(index + 1, sessions.length - 1));
-    if (key.upArrow || input === 'k') setCursor((index) => Math.max(index - 1, 0));
-    if (key.return) {
-      const session = sessions[cursor];
-      if (session !== undefined) {
-        store.focusSession(session.id);
-        store.setScreen('chat');
-      }
-    }
+  const items: SessionItem[] = raw.map((session) => ({
+    id: session.id,
+    title: session.label ?? session.title ?? session.id,
+    agent: session.agentId?.slice(0, 10) ?? '—',
+    state: session.state ?? 'idle',
+    age: session.updatedAt?.slice(0, 10) ?? 'now',
+    text: `${session.label ?? session.title ?? session.id} ${session.agentId ?? ''} ${session.state ?? ''}`,
+  }));
+  const glyphs = glyphSet(state.settings.ascii);
+  const { visible, cursor, filter, filtering } = useListNavigation(store, 'sessions', items, {
+    onOpen: (item) => {
+      store.focusSession(item.id);
+      store.setScreen('chat');
+    },
   });
+  useInput((input) => {
+    if (input === 'n' && !filtering) void store.newSession();
+  });
+
   return (
     <Box flexDirection="column" flexGrow={1}>
       <Text bold>
-        {`Sessions  ${''}`}
-        <Text color={theme.muted}>{`${sessions.length} total · [enter] resume in chat`}</Text>
+        {`Sessions  ${' '}`}
+        <Text color={theme.muted}>{`${items.length} total · [n] new · / filter`}</Text>
       </Text>
-      {sessions.length === 0 ? (
-        <Text color={theme.muted}>No sessions yet. Start one from chat.</Text>
+      {filtering || filter.length > 0 ? (
+        <Text color={theme.accent}>{`/ ${filter}${filtering ? glyphs.cursor : ''}`}</Text>
       ) : null}
-      {sessions.map((session, index) => (
-        <Text key={session.id} color={index === cursor ? theme.accent : undefined}>
-          {`${index === cursor ? '> ' : '  '}${session.id.slice(0, 14)}  ${session.state ?? 'idle'}  ${session.label ?? ''}`}
+      {visible.length === 0 ? (
+        <Text color={theme.muted}>No sessions yet. Press enter in chat to start one.</Text>
+      ) : null}
+      {visible.map((item, index) => (
+        <Text key={item.id} color={index === cursor ? theme.accent : undefined}>
+          {`${index === cursor ? glyphs.expanded : '  '} ${truncateCells(item.title, 40, state.settings.ascii)}  ${item.agent}  ${runBadge(item.state, state.settings.ascii).label}  ${item.age}`}
         </Text>
       ))}
     </Box>

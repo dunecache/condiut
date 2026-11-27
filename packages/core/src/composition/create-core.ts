@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   closeDatabase,
@@ -20,6 +21,7 @@ import {
 } from '@conduit/tools';
 import { SkillCatalog, discoverSkills } from '@conduit/skills';
 import { AgentManager } from '../agents/manager.js';
+import { ChatService } from '../chat/index.js';
 import { EngineService } from '../engine/service.js';
 import { ProviderService } from '../providers/service.js';
 import { ProjectService } from '../projects/service.js';
@@ -27,7 +29,14 @@ import { SessionManager } from '../sessions/manager.js';
 import { TeamManager, TeamOrchestration } from '../teams/index.js';
 import { createWorkspaceRecovery } from '../workspaces/recovery.js';
 
-const migrationsDir = fileURLToPath(new URL('../../../persistence/drizzle', import.meta.url));
+/** Locate migrations in source, from an explicit packaged path, or via the sidecar's temp dir. */
+function defaultMigrationsDir(): string {
+  const metaUrl = (import.meta as { url?: string }).url;
+  if (typeof metaUrl === 'string' && metaUrl.length > 0) {
+    return fileURLToPath(new URL('../../../persistence/drizzle', metaUrl));
+  }
+  return resolve(process.cwd(), 'drizzle');
+}
 
 export interface ConduitCoreOptions {
   dataDir: string;
@@ -37,6 +46,8 @@ export interface ConduitCoreOptions {
   adapterFactory?: ConstructorParameters<typeof ProviderService>[2]['adapterFactory'];
   /** Root used by filesystem/terminal tools until M5 worktrees replace it. */
   workspaceRoot?: string;
+  /** Packaged location of the Drizzle migration folder (the sidecar materialises it in a temp dir). */
+  migrationsDir?: string;
 }
 
 export interface CoreEventEnvelope {
@@ -79,6 +90,7 @@ export interface ConduitCore {
   readonly registry: ProviderRegistry;
   readonly providers: ProviderService;
   readonly agents: AgentManager;
+  readonly chat: ChatService;
   readonly engine: EngineService;
   readonly workspaces: ReturnType<typeof createWorkspaceRecovery>;
   readonly teams: TeamManager;
@@ -90,7 +102,20 @@ export interface ConduitCore {
 
 export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
   const handle = openDatabase(resolveDataLayout(options.dataDir));
-  runMigrations(handle.db, migrationsDir);
+  runMigrations(handle.db, options.migrationsDir ?? defaultMigrationsDir());
+  // Reserved agent for plain chat sessions created by the desktop client. Sessions carry an
+  // agentId FK; chat does not execute an agent, so this row is only a stable owner for history.
+  const seededAt = new Date().toISOString();
+  handle.sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO agents
+        (id, name, description, prompt, provider_connection_id, model, tools, skills,
+         permissions, execution_config, manager_agent_id, parent_agent_id, status,
+         created_at, updated_at)
+       VALUES (?, 'Desktop chat', '', '', 'conn_unbound', '{}', '[]', '[]', '[]',
+               NULL, NULL, NULL, 'active', ?, ?)`,
+    )
+    .run('agent_desktop', seededAt, seededAt);
   const events = new EventBus();
   const vault = options.vault ?? createCredentialVault(resolveDataLayout(options.dataDir).root);
   const registry = new ProviderRegistry(
@@ -143,15 +168,17 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     },
   });
   const teamRuns = new TeamOrchestration(handle.db, events, teams, engine, engine.scheduler);
+  const chat = new ChatService({ sessions, providers, events });
 
   async function* eventStream(): AsyncIterableIterator<CoreEventEnvelope> {
     const source = events.all();
-    const refs = await vault.refs();
-    const secrets = (await Promise.all(refs.map((ref) => vault.get(ref)))).filter(
-      (secret): secret is string => typeof secret === 'string',
-    );
     let sequence = 0;
     for await (const event of source) {
+      // Re-read the vault for every event: secrets can be added after boot through `secrets.put`.
+      const refs = await vault.refs();
+      const secrets = (await Promise.all(refs.map((ref) => vault.get(ref)))).filter(
+        (secret): secret is string => typeof secret === 'string',
+      );
       sequence += 1;
       const envelope = { type: event.type, payload: event.payload, timestamp: event.timestamp };
       yield {
@@ -171,10 +198,16 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
       unregister: (id: string) => projects.unregister(id),
     },
     sessions: {
-      list: () => sessions.list(),
+      // Soft delete: closed conversations disappear from the list but keep their history.
+      list: async () => (await sessions.list()).filter((session) => session.state !== 'closed'),
       get: (id: string) => sessions.get(id).catch(() => undefined),
       create: (input: Parameters<SessionManager['create']>[0]) => sessions.create(input),
-      remove: async () => false,
+      history: (id: string) => sessions.history(id),
+      rename: (id: string, label: string) => sessions.rename(id, label),
+      remove: async (id: string) => {
+        await sessions.close(id);
+        return true;
+      },
     },
     agents: {
       list: () => agents.list(),
@@ -207,6 +240,14 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
       complete: (input: Parameters<ProviderService['complete']>[0]) => providers.complete(input),
       stream: (input: Parameters<ProviderService['stream']>[0]) => providers.stream(input),
       testConnection: (id: string) => providers.testConnection(id),
+    },
+    chat: {
+      send: (input: Parameters<ChatService['send']>[0]) => chat.send(input),
+      cancel: (requestId: string) => chat.cancel(requestId),
+    },
+    // Only the opaque reference leaves the vault; the secret itself is never returned.
+    secrets: {
+      put: async (secret: string) => ({ credentialRef: await vault.put(secret) }),
     },
     models: emptyCrud(),
     tools: {
@@ -299,6 +340,7 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     registry,
     providers,
     agents,
+    chat,
     engine,
     workspaces,
     teams,

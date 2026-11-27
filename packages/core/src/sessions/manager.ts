@@ -83,6 +83,13 @@ export class SessionManager {
     return (await this.get(id)).state;
   }
 
+  /** Rename a conversation by updating its human-readable label. */
+  async rename(id: string, label: string): Promise<Session> {
+    const session = (await this.sessions.update(id, { label })) as Session | undefined;
+    if (session === undefined) throw new NotFoundError('session not found', { details: { id } });
+    return session;
+  }
+
   async resume(id: string): Promise<Session> {
     const session = (await this.sessions.update(id, { state: 'idle' })) as Session | undefined;
     if (session === undefined) throw new NotFoundError('session not found', { details: { id } });

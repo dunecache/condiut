@@ -1,0 +1,39 @@
+{
+  "name": "@conduit/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tauri desktop chat client (React web frontend)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.build.json && vite build && tsc -p sidecar/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p sidecar/tsconfig.json",
+    "test": "vitest run",
+    "preview": "vite preview",
+    "prepare:sidecar": "node scripts/prepare-sidecar.mjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@conduit/api": "workspace:*",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-shell": "^2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16",
+    "@testing-library/user-event": "^14",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@tauri-apps/cli": "^2",
+    "@vitejs/plugin-react": "^5",
+    "esbuild": "^0.28.2",
+    "jsdom": "^26",
+    "typescript": "~5.9.3",
+    "vite": "^7",
+    "vitest": "~3.2.7"
+  }
+}

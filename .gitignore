@@ -7,3 +7,6 @@ coverage/
 *.db-shm
 .DS_Store
 *.log
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/binaries/conduit-core
+apps/desktop/src-tauri/binaries/conduit-core-*

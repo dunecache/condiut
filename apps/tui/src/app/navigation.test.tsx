@@ -9,11 +9,11 @@ describe('TUI navigation', () => {
   it('cycles the five-screen ring', async () => {
     const store = new TuiStore();
     const app = render(<App store={store} />);
-    expect(app.lastFrame()).toContain('Chat');
-    for (const label of ['Sessions', 'Tasks', 'Workspaces', 'Settings', 'Chat']) {
+    expect(app.lastFrame()).toContain('[chat]');
+    for (const label of ['sessions', 'tasks', 'workspaces', 'settings', 'chat']) {
       app.stdin.write('\t');
       await tick();
-      expect(app.lastFrame()).toContain(label);
+      expect(app.lastFrame()).toContain(`[${label}]`);
     }
     app.unmount();
   });
@@ -26,7 +26,7 @@ describe('TUI navigation', () => {
     expect(app.lastFrame()).toContain('Shortcuts');
     store.setOverlay(null);
     await tick();
-    app.stdin.write('\u0010');
+    app.stdin.write('\u000b');
     await tick();
     expect(app.lastFrame()).toContain('Search commands');
     app.unmount();

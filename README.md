@@ -48,3 +48,17 @@ commands), `j/k` then `x` expands a tool card, `a`/`d` approve or deny, `c` canc
 
 On Termux, the npm-provided esbuild binary cannot be linked — set
 `export ESBUILD_BINARY_PATH="$(command -v esbuild)"` before installing or running tests.
+
+## Linux desktop app (M9 — AI chat MVP)
+
+```sh
+pnpm install
+pnpm --filter @conduit/desktop build   # frontend + sidecar
+pnpm dev:desktop                      # Vite dev server (UI work only)
+```
+
+The desktop app is a Tauri v2 client of the same core. Native builds and packaging are performed by
+CI (`cargo tauri build` → deb + AppImage on `ubuntu-24.04`) and published on `v*` tags; see
+[`.github/workflows/release.yml`](./.github/workflows/release.yml). Build prerequisites are
+WebKitGTK 4.1 and a Rust toolchain ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
+Design and scope: [`docs/desktop/`](./docs/desktop/).

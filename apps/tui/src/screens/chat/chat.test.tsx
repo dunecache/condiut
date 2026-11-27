@@ -70,7 +70,7 @@ describe('chat screen', () => {
     );
     const app = render(<App store={store} />);
     await tick();
-    expect(app.lastFrame()).toContain('permission required');
+    expect(app.lastFrame()).toContain('Approval needed');
     expect(app.lastFrame()).toContain('git push');
     app.unmount();
   });

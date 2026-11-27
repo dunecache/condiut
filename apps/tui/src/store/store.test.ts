@@ -32,6 +32,51 @@ describe('TUI store projection', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it('strips escape sequences out of untrusted event payloads', () => {
+    const store = new TuiStore();
+    store.consume(event('stream.text.delta', { text: 'ok\u001b[2J\u001b]0;title\u0007' }));
+    store.consume(
+      event('stream.toolcall.end', {
+        toolCall: { id: 'c1', name: 'term.exec', input: {} },
+      }),
+    );
+    store.consume(
+      event('tool.call.completed', { tool: 'term.exec', ok: true, output: 'x\u0007\n\u001b[31my' }),
+    );
+    const rows = store.getSnapshot().rows;
+    expect(rows[0]?.text).toBe('ok');
+    expect(rows.find((row) => row.kind === 'tool')?.output).toBe('x\ny');
+  });
+
+  it('keeps the draft across screen switches, overlays, disconnects and resizes', () => {
+    const store = new TuiStore();
+    store.setPrompt('half-written answer');
+    store.setPromptFocus(true);
+    store.setScreen('settings');
+    store.setOverlay('palette');
+    store.setViewport(40, 18);
+    expect(store.getSnapshot().prompt).toBe('half-written answer');
+    expect(store.getSnapshot().promptFocus).toBe(true);
+  });
+
+  it('ignores approval decisions while typing or when the composer has focus', async () => {
+    const store = new TuiStore();
+    store.consume(
+      event('permission.request.raised', {
+        requestId: 'appr_1',
+        tool: 'term.exec',
+        inputHash: 'rm -rf /',
+        rule: 'ask',
+        runId: 'run_1',
+      }),
+    );
+    store.setPromptFocus(true);
+    expect(await store.decideApproval('approved')).toBe(false);
+    store.setPromptFocus(false);
+    store.noteTyping();
+    expect(await store.decideApproval('approved')).toBe(false);
+  });
+
   it('records toasts and run state from events', async () => {
     const store = new TuiStore();
     store.consume(event('run.state.changed', { state: 'WAITING_FOR_APPROVAL' }));
@@ -52,8 +97,8 @@ describe('settings persistence', () => {
     const previous = process.env['CONDUIT_TUI_DIR'];
     process.env['CONDUIT_TUI_DIR'] = dir;
     try {
-      saveSettings({ theme: 'light', budgetWarning: 123 });
-      expect(loadSettings()).toEqual({ theme: 'light', budgetWarning: 123 });
+      saveSettings({ theme: 'light', budgetWarning: 123, ascii: false });
+      expect(loadSettings()).toEqual({ theme: 'light', budgetWarning: 123, ascii: false });
     } finally {
       if (previous === undefined) delete process.env['CONDUIT_TUI_DIR'];
       else process.env['CONDUIT_TUI_DIR'] = previous;

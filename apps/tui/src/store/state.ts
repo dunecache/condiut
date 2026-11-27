@@ -1,10 +1,11 @@
 import type { ConduitEventEnvelope } from '@conduit/api';
+import { stripControl } from '../render/text.js';
 import { runBadge, type RunBadge } from './run-status.js';
 
 export const SCREENS = ['chat', 'sessions', 'tasks', 'workspaces', 'settings'] as const;
 export type ScreenId = (typeof SCREENS)[number];
 export type RailMode = 'session' | 'workspace' | 'activity';
-export type Overlay = 'palette' | 'model' | 'session' | 'diff' | 'help' | null;
+export type Overlay = 'palette' | 'model' | 'session' | 'diff' | 'help' | 'rail' | null;
 
 export interface ChatRow {
   id: string;
@@ -15,6 +16,7 @@ export interface ChatRow {
   args?: string;
   status?: string;
   durationMs?: number;
+  startedAt?: number;
   output?: string;
   diff?: string;
   streaming?: boolean;
@@ -42,6 +44,7 @@ export interface ChildView {
 export interface Settings {
   theme: 'dark' | 'light';
   budgetWarning: number;
+  ascii: boolean;
 }
 
 export interface TuiState {
@@ -59,10 +62,31 @@ export interface TuiState {
   usage: { requests: number; inputTokens: number; outputTokens: number; costMicros: number };
   settings: Settings;
   data: Record<string, unknown[]>;
+  /** Selection and scroll position survive screen switches, per the shared list pattern. */
+  selection: Record<string, number>;
+  filters: Record<string, string>;
+  /** Palette ordering: recently used commands first. */
+  recentCommands: string[];
   taskSubTab: 'tasks' | 'runs' | 'teams' | 'approvals';
   settingsSubTab: 'connections' | 'agents' | 'tools' | 'skills' | 'usage';
   prompt: string;
   promptFocus: boolean;
+  /** Single source of truth for where keys go: composer, transcript or the approval card. */
+  focusArea: 'composer' | 'transcript' | 'approval';
+  /** Messages entered while a run is active — kept separately so the draft is never lost. */
+  queued: string[];
+  /** Sent prompts, newest first, browsed only at the draft's first/last line. */
+  history: string[];
+  historyIndex?: number;
+  /** Timestamp of the last composer keystroke; drives the approval typing guard. */
+  lastTypingAt: number;
+  /** Follow mode pins the scroll view to the newest row; scrolling up unpins it. */
+  follow: boolean;
+  /** Row count when follow was released, used for the "N new lines" hint. */
+  followAnchor: number;
+  scrollOffset: number;
+  viewport: { width: number; height: number };
+  focusedApprovalId?: string;
   selectedAgentId?: string;
   selectedConnectionId?: string;
   modelId?: string;
@@ -72,7 +96,9 @@ export interface TuiState {
 
 const MAX_ROWS = 300;
 
-export function initialState(settings: Settings = { theme: 'dark', budgetWarning: 0 }): TuiState {
+export function initialState(
+  settings: Settings = { theme: 'dark', budgetWarning: 0, ascii: false },
+): TuiState {
   return {
     screen: 'chat',
     railMode: 'session',
@@ -86,10 +112,21 @@ export function initialState(settings: Settings = { theme: 'dark', budgetWarning
     usage: { requests: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 },
     settings,
     data: {},
+    selection: {},
+    filters: {},
+    recentCommands: [],
     taskSubTab: 'tasks',
     settingsSubTab: 'connections',
     prompt: '',
     promptFocus: false,
+    focusArea: 'composer',
+    queued: [],
+    history: [],
+    lastTypingAt: 0,
+    follow: true,
+    followAnchor: 0,
+    scrollOffset: 0,
+    viewport: { width: 100, height: 24 },
     lastSequence: 0,
   };
 }
@@ -104,13 +141,29 @@ const seq = (event: ConduitEventEnvelope): number => event.sequence ?? 0;
 const idOf = (event: ConduitEventEnvelope, fallback: string): string =>
   event.id ?? `${event.type}-${event.timestamp}-${fallback}`;
 
+/** Untrusted text is made inert at the projection boundary, before any component sees it. */
+function cleanRow(row: ChatRow): ChatRow {
+  return {
+    ...row,
+    text: stripControl(row.text ?? ''),
+    ...(row.tool === undefined ? {} : { tool: stripControl(row.tool) }),
+    ...(row.args === undefined ? {} : { args: stripControl(row.args) }),
+    ...(row.status === undefined ? {} : { status: stripControl(row.status) }),
+    ...(row.output === undefined ? {} : { output: stripControl(row.output) }),
+    ...(row.diff === undefined ? {} : { diff: stripControl(row.diff) }),
+  };
+}
+
 function appendRow(state: TuiState, row: ChatRow): TuiState {
-  const rows = [...state.rows, row];
+  const rows = [...state.rows, cleanRow(row)];
   return { ...state, rows: rows.length > MAX_ROWS ? rows.slice(-MAX_ROWS) : rows };
 }
 
 function updateRow(state: TuiState, id: string, patch: Partial<ChatRow>): TuiState {
-  return { ...state, rows: state.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) };
+  return {
+    ...state,
+    rows: state.rows.map((row) => (row.id === id ? cleanRow({ ...row, ...patch }) : row)),
+  };
 }
 
 /** Pure event projection. Idempotency/ordering are enforced by the store before this runs. */
@@ -149,6 +202,7 @@ export function projectEvent(state: TuiState, event: ConduitEventEnvelope): TuiS
         tool: data.name ?? 'tool',
         args: data.argumentsDelta ?? '',
         status: 'running',
+        startedAt: Date.now(),
       });
     }
     case 'stream.toolcall.end': {
@@ -161,6 +215,7 @@ export function projectEvent(state: TuiState, event: ConduitEventEnvelope): TuiS
         tool: call.name,
         args: JSON.stringify(call.input),
         status: 'running',
+        startedAt: Date.now(),
       };
       return next.rows.some((row) => row.id === rowId)
         ? updateRow(next, rowId, patch)
@@ -210,11 +265,11 @@ export function projectEvent(state: TuiState, event: ConduitEventEnvelope): TuiS
         approvals: [
           ...next.approvals,
           {
-            id: requestId,
-            tool: data.tool ?? 'tool',
-            input: data.inputHash ?? '',
-            rule: data.rule ?? 'ask',
-            scope: data.scope ?? 'once',
+            id: stripControl(requestId),
+            tool: stripControl(data.tool ?? 'tool'),
+            input: stripControl(data.inputHash ?? ''),
+            rule: stripControl(data.rule ?? 'ask'),
+            scope: stripControl(data.scope ?? 'once'),
             runId: data.runId ?? '',
             status: 'pending',
             ...(data.timeoutMs !== undefined ? { expiresAt: Date.now() + data.timeoutMs } : {}),
@@ -304,5 +359,5 @@ export function projectEvent(state: TuiState, event: ConduitEventEnvelope): TuiS
 }
 
 export function statusLine(state: TuiState): RunBadge {
-  return runBadge(state.runState);
+  return runBadge(state.runState, state.settings.ascii);
 }

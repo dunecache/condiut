@@ -20,6 +20,8 @@
     "db:generate": "pnpm --filter @conduit/persistence db:generate",
     "db:migrate": "pnpm --filter @conduit/persistence db:migrate",
     "dev:tui": "pnpm --filter @conduit/tui dev",
+    "dev:desktop": "pnpm --filter @conduit/desktop dev",
+    "build:desktop": "pnpm --filter @conduit/desktop build",
     "boundary:check": "node scripts/boundary-check.mjs",
     "verify": "pnpm typecheck && pnpm lint && pnpm test"
   },

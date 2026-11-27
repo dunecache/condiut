@@ -26,6 +26,8 @@ describe('in-process API contract', () => {
         'artifacts',
         'definitions',
         'mcp',
+        'chat',
+        'secrets',
       ].sort(),
     );
     for (const group of Object.values(api.services)) {

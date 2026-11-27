@@ -220,7 +220,7 @@ describe('M7-J1 MVP acceptance walkthrough', () => {
     expect(result.text).toBe('manager done');
     expect(readFileSync(join(workspace, 'note.txt'), 'utf8').trim()).toBe('edited');
     expect(approvals.length).toBe(2);
-    expect(app.lastFrame()).toContain('Chat');
+    expect(app.lastFrame()).toContain('conduit · chat');
     expect(store.getSnapshot().rows.some((row) => row.kind === 'tool')).toBe(true);
     expect(store.getSnapshot().approvals.length).toBe(2);
     expect(store.getSnapshot().rows.length).toBeGreaterThan(0);

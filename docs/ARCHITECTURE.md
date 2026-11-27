@@ -104,6 +104,12 @@ observe the same runtime (OpenCode pattern, reference §4.7):
 - M2 adds provider runtime calls to `providers`: `complete`, `stream`, and `testConnection`, plus
   connection CRUD. AI SDK types remain confined to `packages/providers` (ADR-002); the boundary
   checker now rejects any `ai` / `@ai-sdk/*` import outside that package.
+- **M9 (join-reviewed desktop extension):** additive `chat` (`send`/`cancel`), `secrets.put`, and
+  extended `sessions` (`history`/`rename`/`remove` — remove is a soft delete via `state='closed'`)
+  service groups; four `chat.request.*` events in the typed event map. `stream.*` payloads are
+  unchanged. The desktop client talks only to `@conduit/api`; its Node sidecar runs the same
+  `createConduitCore()` and exposes a loopback HTTP/SSE bridge under a strict method allowlist.
+  Full design: `docs/desktop/ARCHITECTURE.md`; decisions: ADR-006.
 
 ## 6. Execution pipeline *(finalized in M3-J2)*
 
@@ -187,7 +193,7 @@ via `CancelCascade`. Children start with fresh context — no parent transcript 
 | ADR-003 | SQLite + Drizzle for state; filesystem artifact store for large blobs | Accepted |
 | ADR-004 | In-process typed event bus with async iterators; no broker for v1 | Accepted |
 | ADR-005 | Manager-led team orchestration via orchestrator + shared task records; no peer-to-peer messaging in MVP | Accepted |
-| ADR-006 | Desktop shell choice (Tauri vs Electron) | Proposed — M8 spike decides |
+| ADR-006 | Desktop shell: Tauri v2 + React/Vite webview, existing core in a Node 24 sidecar, loopback HTTP/SSE bridge relayed by Rust; no engine code in Rust (M9) | Accepted — see `docs/desktop/TECHNICAL_DECISIONS.md` |
 | ADR-007 | Use Node's built-in `node:sqlite` + Drizzle `node-sqlite` driver instead of `better-sqlite3`: no Android/arm64 prebuild or native toolchain is available; same SQLite + Drizzle stack, WAL/FK semantics preserved | Accepted (M1-LB-T1) |
 | ADR-008 | Credentials use an encrypted file (`aes-256-gcm`, 0600 key + store) instead of an OS keychain; the Termux target has no keychain service. Secrets live outside SQLite and are referenced by opaque `cred_` IDs | Accepted (M2-LA-T2) |
 
@@ -232,3 +238,22 @@ content stay inert text; failures are associated inline with the run that produc
 
 The visual identity is dark and understated with a matcha accent (`apps/tui/src/theme/tokens.ts`).
 Teams are rendered inside Tasks, and worktrees inside Workspaces — detection only, no merge action.
+
+**Reference alignment (2026-11-27):** `docs/design/tui-reference.md` is the detailed design companion
+to this section; its `[proposed]` values were confirmed for implementation. The TUI now owns:
+
+- `src/render/text.ts` — strips ANSI/OSC/C0/bidi sequences from every untrusted row before a
+  component sees it, and measures/truncates/wraps by display cells (CJK, emoji, combining marks).
+- `src/theme/tokens.ts` — dark/light token sets, `NO_COLOR` (all colours removed) and an ASCII glyph
+  set; colour is never the only signal.
+- `src/terminal/guard.ts` — alternate-screen ownership with restoration on unmount, `exit`,
+  `SIGTERM`, `SIGINT` and uncaught exceptions; wired from `src/run.tsx`.
+- `src/screens/list.ts` — the shared list pattern (`↑↓`/`jk`, `enter`, `/`, `esc`, `?`) with cursor
+  and filter persisted per screen in `TuiStore`.
+
+Focus is a single store field (`composer` / `transcript` / `approval`). Approval keys are guarded:
+`a`/`d` act only while the card is focused and at least 500 ms after the last keystroke. Drafts,
+queued messages, follow mode and per-screen selection live in the store, never in component state.
+Notifications are coalesced per microtask and capped at ~30 fps. Layouts adapt at 40/80/120 columns
+(compact header under 60, docked rail at 100+, rail overlay between), and the alternate screen is
+owned by the app so the user's scrollback survives a crash.

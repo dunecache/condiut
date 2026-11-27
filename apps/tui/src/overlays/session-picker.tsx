@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type * as React from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { TuiStore } from '../store/store.js';
@@ -13,14 +12,18 @@ export function SessionPicker({
   store: TuiStore;
 }): React.JSX.Element {
   const sessions = (state.data['sessions'] ?? []) as Array<{ id: string; label?: string }>;
-  const [index, setIndex] = useState(0);
+  const index = Math.min(
+    store.getSnapshot().selection['session-picker'] ?? 0,
+    Math.max(0, sessions.length - 1),
+  );
   useInput((input, key) => {
     if (key.escape) {
       store.setOverlay(null);
       return;
     }
-    if (key.downArrow || input === 'j') setIndex((i) => Math.min(i + 1, sessions.length - 1));
-    if (key.upArrow || input === 'k') setIndex((i) => Math.max(i - 1, 0));
+    if (key.downArrow || input === 'j')
+      store.setSelection('session-picker', Math.min(index + 1, sessions.length - 1));
+    if (key.upArrow || input === 'k') store.setSelection('session-picker', Math.max(index - 1, 0));
     if (key.return) {
       const session = sessions[index];
       if (session !== undefined) {

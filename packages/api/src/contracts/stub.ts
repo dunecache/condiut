@@ -103,8 +103,31 @@ export function createStubCore(): {
           return this.create({ ...source, name: `${source.name} (copy)` } as New<Agent>);
         },
       },
-      sessions: inMemoryCrud('session'),
+      sessions: {
+        ...inMemoryCrud('session'),
+        async history() {
+          return [];
+        },
+        async rename(id: string) {
+          const session = await this.get(id);
+          if (session === undefined) throw new Error(`session not found: ${id}`);
+          return session;
+        },
+      },
       messages: inMemoryCrud('message'),
+      chat: {
+        async send(): Promise<import('./services.js').ChatSendResult> {
+          throw new Error('chat requires a configured core');
+        },
+        async cancel() {
+          return false;
+        },
+      },
+      secrets: {
+        async put() {
+          return { credentialRef: 'cred_stub' };
+        },
+      },
       tasks: inMemoryCrud('task'),
       runs: inMemoryCrud('run'),
       providers: {

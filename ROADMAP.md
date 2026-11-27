@@ -1201,3 +1201,35 @@ From the product reference §8 — each criterion's proving ground:
 | §8 MVP scope & acceptance | gates M2-J1…M7-J1, checklist §15 |
 | §10 Decisions to document | AGENTS.md §11–§12, ARCHITECTURE §3–§8, ADRs |
 
+## 18. Milestone 9 — Linux desktop chat app (plan: [`docs/desktop/`](./docs/desktop/))
+
+A **new client** of the same core: a Tauri v2 desktop AI-chat MVP for Linux. It reuses the existing
+agent infrastructure but deliberately does not expose agent execution, tools or MCP. Full product
+spec, architecture and decision records live in `docs/desktop/`.
+
+**Dependency:** M6 gate (all core services exist). **Lanes:** D0/D1/D2 (parallel after D0), then
+D3 → D4 → D5, then D6 ∥ D7, then D8. **Gate:** D8 acceptance walkthrough + CI build/release.
+
+| Task | Scope | Depends on | Status |
+|---|---|---|---|
+| M9-D0 | Register `@conduit/desktop` in boundary checker; add M9 brief; record ADR-006 + API additions in ARCHITECTURE §5/§9 | — | [x] |
+| M9-D1 | Scaffold `apps/desktop`: Vite/React app + Tauri config + capabilities | D0 | [x] |
+| M9-D2 | Core chat surface: `ChatService`, session rename/remove/history, `secrets.put`, four `chat.request.*` events | D0 | [x] |
+| M9-D3 | Node sidecar bridge: loopback HTTP/SSE, method allowlist, request cancellation | D1, D2 | [x] |
+| M9-D4 | Rust shell: sidecar supervision, SSE→Tauri event relay, narrow commands, graceful shutdown | D1, D3 | [x] |
+| M9-D5 | Frontend foundation: IPC client, external store, projection, theme, app shell | D1, D4 | [x] |
+| M9-D6 | Chat UX: conversations, streaming transcript, Markdown/code, copy, stop, retry, states | D2, D5 | [x] |
+| M9-D7 | Settings: connections, credential via `secrets.put`, connection test, model selection | D2, D5 | [x] |
+| M9-D8 | Hardening, CI (test + Tauri build), deb/AppImage release workflow, acceptance gate | D6, D7 | [x] |
+
+**Acceptance:** the 17 criteria in `docs/desktop/PRODUCT_SPEC.md` §8; `pnpm verify` + `cargo test` green;
+Tauri deb + AppImage built in CI and attached to a GitHub release.
+
+**Result:** D0 registered the desktop package and recorded ADR-006; D1 scaffolded Vite/React + Tauri;
+D2 added `ChatService`, session rename/soft-delete/history and `secrets.put` with restart tests;
+D3 produced a loopback HTTP/SSE sidecar with a 15-method allowlist and cancellation; D4 supervises
+the sidecar from Rust with three commands and event relay (14 Rust tests pass); D5–D7 delivered the
+external store, chat UX and connection settings (desktop unit/component tests pass in CI); D8 wired CI and the
+`v*` release workflow. Tauri packaging runs in GitHub Actions because the development container has
+no Tauri CLI native binding or target Linux host. Node ≥ 24 is required on the runtime host.
+

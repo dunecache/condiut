@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Settings } from './state.js';
 
-const DEFAULT_SETTINGS: Settings = { theme: 'dark', budgetWarning: 0 };
+const DEFAULT_SETTINGS: Settings = { theme: 'dark', budgetWarning: 0, ascii: false };
 
 function settingsPath(): string {
   return join(

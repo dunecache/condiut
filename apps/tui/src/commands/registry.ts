@@ -1,4 +1,4 @@
-import { SCREENS, type ScreenId } from '../store/state.js';
+import { SCREENS, type ScreenId, type TuiState } from '../store/state.js';
 import type { TuiStore } from '../store/store.js';
 
 export interface CommandContext {
@@ -11,6 +11,9 @@ export interface CommandDef {
   category: 'navigation' | 'actions' | 'settings';
   key?: string;
   aliases?: string[];
+  /** Palette dims unavailable commands and states why — never silently drops them. */
+  available?(state: TuiState): boolean;
+  unavailableReason?: string;
   run(ctx: CommandContext): void;
 }
 
@@ -80,7 +83,7 @@ export const COMMANDS: CommandDef[] = [
     id: 'palette',
     label: 'Open command palette',
     category: 'navigation',
-    key: 'ctrl+p',
+    key: 'ctrl+k',
     run: ({ store }) => store.setOverlay('palette'),
   },
   {
@@ -151,29 +154,55 @@ export const COMMANDS: CommandDef[] = [
   },
   {
     id: 'approve',
-    label: 'Approve top pending request',
+    label: 'Approve focused request',
     category: 'actions',
-    key: 'a',
-    run: ({ store }) => {
-      const pending = store.getSnapshot().approvals.find((item) => item.status === 'pending');
-      if (pending !== undefined) void store.resolveApproval(pending.id, 'approved');
-    },
+    run: ({ store }) => void store.decideApproval('approved'),
   },
   {
     id: 'deny',
-    label: 'Deny top pending request',
+    label: 'Deny focused request',
     category: 'actions',
-    key: 'd',
-    run: ({ store }) => {
-      const pending = store.getSnapshot().approvals.find((item) => item.status === 'pending');
-      if (pending !== undefined) void store.resolveApproval(pending.id, 'denied');
-    },
+    run: ({ store }) => void store.decideApproval('denied'),
+  },
+  {
+    id: 'focus-approval',
+    label: 'Focus pending approval',
+    category: 'actions',
+    key: 'ctrl+y',
+    run: ({ store }) => store.focusApproval(),
+  },
+  {
+    id: 'focus-transcript',
+    label: 'Focus transcript',
+    category: 'navigation',
+    key: 'ctrl+o',
+    run: ({ store }) => store.setFocusArea('transcript'),
+  },
+  {
+    id: 'scroll-up',
+    label: 'Scroll transcript up',
+    category: 'navigation',
+    key: 'pgup',
+    run: ({ store }) => store.scrollBy(-10),
+  },
+  {
+    id: 'scroll-down',
+    label: 'Scroll transcript down',
+    category: 'navigation',
+    key: 'pgdn',
+    run: ({ store }) => store.scrollBy(10),
+  },
+  {
+    id: 'jump-bottom',
+    label: 'Jump to latest and follow',
+    category: 'navigation',
+    key: 'end',
+    run: ({ store }) => store.setFollow(true),
   },
   {
     id: 'close',
     label: 'Close overlay / back',
     category: 'navigation',
-    key: 'esc',
     run: ({ store }) => {
       const state = store.getSnapshot();
       if (state.overlay !== null) store.setOverlay(null);

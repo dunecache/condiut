@@ -36,6 +36,16 @@ export interface ConduitEventMap {
     message: string;
   };
   'mcp.status.changed': { server: string; status: 'stopped' | 'starting' | 'running' | 'failed' };
+  /** Plain-chat lifecycle (M9). Correlates a client-minted request id with a session. */
+  'chat.request.started': { sessionId: string; requestId: string; userMessageId: string };
+  'chat.request.completed': {
+    sessionId: string;
+    requestId: string;
+    messageId?: string;
+    usage?: AdapterUsage;
+  };
+  'chat.request.cancelled': { sessionId: string; requestId: string; partialText?: string };
+  'chat.request.failed': { sessionId: string; requestId: string; error: SerializedError };
 }
 
 export type EventTypeOf<M> = Extract<keyof M, string>;

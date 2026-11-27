@@ -80,6 +80,46 @@ export interface ProviderRuntimeService extends CrudService<
   testConnection(id: string): Promise<{ ok: boolean; message: string }>;
 }
 
+/** Session operations the chat client needs beyond generic CRUD (M9). */
+export interface ChatSessionService extends CrudService<Session, New<Session>> {
+  history(id: string): Promise<Message[]>;
+  rename(id: string, label: string): Promise<Session>;
+  /** MVP soft delete: sets state to `closed`, which hides the conversation from lists. */
+  remove(id: string): Promise<boolean>;
+}
+
+/**
+ * Plain model chat — deliberately not the agent execution engine. Core owns context assembly,
+ * message persistence and usage; the client only supplies an opaque request id for cancellation.
+ */
+export interface ChatSendInput {
+  sessionId: string;
+  requestId: string;
+  prompt: string;
+  /** Retry reuses the already-persisted user message instead of appending a duplicate. */
+  userMessageId?: string;
+  connectionId?: string;
+  model?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface ChatSendResult {
+  messageId?: string;
+  text: string;
+  usage: { inputTokens: number; outputTokens: number; cachedTokens: number };
+  finishReason: string;
+}
+
+export interface ChatService {
+  send(input: ChatSendInput): Promise<ChatSendResult>;
+  cancel(requestId: string): Promise<boolean>;
+}
+
+/** Narrow write to the encrypted vault — returns only an opaque reference, never the secret. */
+export interface SecretService {
+  put(secret: string): Promise<{ credentialRef: string }>;
+}
+
 export interface AgentService extends CrudService<Agent, New<Agent>> {
   duplicate(id: string): Promise<Agent>;
 }
@@ -175,8 +215,10 @@ export interface McpService {
 /** Every service group a client may call. */
 export interface ConduitApiServices {
   agents: AgentService;
-  sessions: CrudService<Session, New<Session>>;
+  sessions: ChatSessionService;
   messages: CrudService<Message, New<Message>>;
+  chat: ChatService;
+  secrets: SecretService;
   tasks: CrudService<Task, New<Task>>;
   runs: CrudService<Run, New<Run>>;
   teams: TeamService;

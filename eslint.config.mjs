@@ -27,6 +27,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/*.d.ts',
       'packages/persistence/drizzle/**',
+      'apps/desktop/src-tauri/target/**',
+      'apps/desktop/src-tauri/binaries/**',
     ],
   },
   js.configs.recommended,

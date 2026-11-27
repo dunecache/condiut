@@ -19,7 +19,7 @@ export function SessionRail({ state }: { state: TuiState }): React.JSX.Element {
     branch: string;
   }>;
   return (
-    <Box width={30} flexDirection="column" borderLeft borderColor={theme.border} paddingLeft={1}>
+    <Box width={28} flexDirection="column" borderLeft borderColor={theme.border} paddingLeft={1}>
       <Text color={theme.muted}>
         {MODES.map((mode) => (mode === state.railMode ? `[${mode}]` : mode)).join(' ')}
       </Text>
@@ -30,7 +30,7 @@ export function SessionRail({ state }: { state: TuiState }): React.JSX.Element {
           <Text color={theme.muted}>{state.focusedSessionId?.slice(0, 20) ?? state.runState}</Text>
           {children.map((child) => (
             <Text key={child.id} color={child.state === 'running' ? theme.info : theme.muted}>
-              {`  ⤷ ${child.agentId?.slice(0, 12) ?? child.id.slice(0, 12)} ${runBadge(child.state).label}`}
+              {`  ${state.settings.ascii ? '\\_' : '└'} ${child.agentId?.slice(0, 12) ?? child.id.slice(0, 12)} ${runBadge(child.state, state.settings.ascii).label}`}
             </Text>
           ))}
           {children.length === 0 ? <Text color={theme.muted}>no children</Text> : null}
@@ -47,7 +47,9 @@ export function SessionRail({ state }: { state: TuiState }): React.JSX.Element {
       ) : (
         <>
           <Text bold>ACTIVITY</Text>
-          <Text color={theme.muted}>{`run: ${runBadge(state.runState).label}`}</Text>
+          <Text
+            color={theme.muted}
+          >{`run: ${runBadge(state.runState, state.settings.ascii).label}`}</Text>
           <Text
             color={theme.muted}
           >{`approvals: ${state.approvals.filter((a) => a.status === 'pending').length}`}</Text>
