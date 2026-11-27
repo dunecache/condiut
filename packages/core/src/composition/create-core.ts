@@ -170,19 +170,23 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
   const teamRuns = new TeamOrchestration(handle.db, events, teams, engine, engine.scheduler);
   const chat = new ChatService({ sessions, providers, events });
 
+  // Secrets added after boot through `secrets.put` are registered here synchronously, so the
+  // event stream can redact them without doing filesystem IO while an event is in flight.
+  const liveSecrets = new Set<string>();
+
   async function* eventStream(): AsyncIterableIterator<CoreEventEnvelope> {
     const source = events.all();
+    const refs = await vault.refs();
+    const stored = await Promise.all(refs.map((ref) => vault.get(ref)));
+    for (const secret of stored) {
+      if (typeof secret === 'string') liveSecrets.add(secret);
+    }
     let sequence = 0;
     for await (const event of source) {
-      // Re-read the vault for every event: secrets can be added after boot through `secrets.put`.
-      const refs = await vault.refs();
-      const secrets = (await Promise.all(refs.map((ref) => vault.get(ref)))).filter(
-        (secret): secret is string => typeof secret === 'string',
-      );
       sequence += 1;
       const envelope = { type: event.type, payload: event.payload, timestamp: event.timestamp };
       yield {
-        ...redactSecrets(envelope, secrets),
+        ...redactSecrets(envelope, liveSecrets),
         id: `evt_${sequence}_${Date.now()}`,
         sequence,
       };
@@ -247,7 +251,11 @@ export function createConduitCore(options: ConduitCoreOptions): ConduitCore {
     },
     // Only the opaque reference leaves the vault; the secret itself is never returned.
     secrets: {
-      put: async (secret: string) => ({ credentialRef: await vault.put(secret) }),
+      put: async (secret: string) => {
+        const credentialRef = await vault.put(secret);
+        liveSecrets.add(secret);
+        return { credentialRef };
+      },
     },
     models: emptyCrud(),
     tools: {
